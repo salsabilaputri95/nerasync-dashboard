@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 type stubPinger struct {
@@ -123,6 +125,36 @@ func TestRouterEndpoints(t *testing.T) {
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	t.Run("clientIPKeyFunc uses rightmost trusted XFF IP and falls back to RemoteAddr", func(t *testing.T) {
+		t.Parallel()
+
+		var gotKey string
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.RemoteAddr = "10.0.0.1:12345"
+		req.Header.Set("X-Forwarded-For", "198.51.100.1, 203.0.113.10")
+
+		next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			var err error
+			gotKey, err = clientIPKeyFunc(r)
+			if err != nil {
+				t.Fatalf("clientIPKeyFunc error: %v", err)
+			}
+		})
+
+		wrapped := middleware.ClientIPFromXFFTrustedProxies(1)(next)
+		wrapped.ServeHTTP(httptest.NewRecorder(), req)
+		if gotKey != "203.0.113.10" {
+			t.Fatalf("clientIPKeyFunc = %q, want 203.0.113.10", gotKey)
+		}
+
+		reqNoXFF := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		reqNoXFF.RemoteAddr = "192.0.2.50:54321"
+		wrapped.ServeHTTP(httptest.NewRecorder(), reqNoXFF)
+		if gotKey != "192.0.2.50" {
+			t.Fatalf("fallback clientIPKeyFunc = %q, want 192.0.2.50", gotKey)
 		}
 	})
 }

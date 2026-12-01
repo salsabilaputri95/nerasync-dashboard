@@ -26,7 +26,8 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 
 	r.Use(middleware.RequestID)
 	r.Use(injectRequestIDHeader)
-	r.Use(middleware.RealIP)
+	// Baca IP klien dari hop proxy tepercaya terdekat (bukan middleware.RealIP yang rentan spoofing XFF).
+	r.Use(middleware.ClientIPFromXFFTrustedProxies(1))
 	r.Use(middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   corsAllowedOrigins,
@@ -36,7 +37,7 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
-	r.Use(httprate.LimitByIP(120, time.Minute))
+	r.Use(httprate.Limit(120, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)))
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		reqID := middleware.GetReqID(req.Context())
@@ -109,4 +110,11 @@ func injectRequestIDHeader(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func clientIPKeyFunc(r *http.Request) (string, error) {
+	if ip := middleware.GetClientIP(r.Context()); ip != "" {
+		return ip, nil
+	}
+	return httprate.KeyByIP(r)
 }
