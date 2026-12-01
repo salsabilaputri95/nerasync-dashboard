@@ -3,7 +3,9 @@ version: "2"
 formatters:
   enable:
     - gofumpt
-    - goimports
+  settings:
+    gofumpt:
+      module-path: nerasync-dashboard/services/api
 
 linters:
   enable:
