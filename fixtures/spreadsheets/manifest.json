@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "notice": "SYNTHETIC TEST FIXTURES ONLY \u2014 BUKAN DATA RESMI BPS",
+  "covered_rule_codes_count": 20,
+  "fixtures": [
+    {
+      "id": "FIX-01-CLEAN",
+      "file": "FIX-01-CLEAN.xlsx",
+      "expected_sync_status": "SUCCESS",
+      "expected_repeat_run_status": "SKIPPED_NO_CHANGE",
+      "expected_rule_codes": [],
+      "notes": "Valid LU_ADHB (merged header, *, **), LU_ADHK (r), PENG_ADHB (allow_negative on PI/NET_EX), dan PDRB_KABKOTA (stacked blocks, float year headers, '-' empty, aliases)."
+    },
+    {
+      "id": "FIX-02-GATE-DRIFT",
+      "file": "FIX-02-GATE-DRIFT.xlsx",
+      "expected_sync_status": "BLOCKED_DRAFT",
+      "expected_rule_codes": [
+        "STATUS_NOT_PUBLISHED",
+        "SOURCE_KEY_MISMATCH",
+        "SHEET_MISSING",
+        "HEADER_SIGNATURE_MISMATCH",
+        "EXTRA_UNMAPPED_COLUMN"
+      ]
+    },
+    {
+      "id": "FIX-03-CELL-ERRORS",
+      "file": "FIX-03-CELL-ERRORS.xlsx",
+      "expected_sync_status": "FAILED_VALIDATION",
+      "expected_rule_codes": [
+        "CELL_ERROR",
+        "FORMULA_NO_CACHED_VALUE",
+        "NUMERIC_REQUIRED",
+        "UNKNOWN_CLASSIFICATION",
+        "DUPLICATE_OBSERVATION_KEY",
+        "NEGATIVE_NOT_ALLOWED"
+      ],
+      "expected_cell_refs": [
+        "'LU_ADHK'!A4",
+        "'LU_ADHK'!C5",
+        "'LU_ADHK'!D5",
+        "'LU_ADHK'!E5",
+        "'LU_ADHK'!D6",
+        "'LU_ADHK'!C7",
+        "'LU_ADHK'!D7",
+        "'LU_ADHK'!A8"
+      ]
+    },
+    {
+      "id": "FIX-04-MATH-CROSSCHECK",
+      "file": "FIX-04-MATH-CROSSCHECK.xlsx",
+      "expected_sync_status": "FAILED_VALIDATION",
+      "expected_rule_codes": [
+        "AGGREGATE_SUM_MISMATCH",
+        "SUBCATEGORY_SUM_MISMATCH",
+        "DISTRIBUTION_SUM_MISMATCH",
+        "GROWTH_YOY_CROSSCHECK_MISMATCH",
+        "GROWTH_QTQ_CROSSCHECK_MISMATCH",
+        "GROWTH_CTC_CROSSCHECK_MISMATCH"
+      ]
+    },
+    {
+      "id": "FIX-05-ANOMALY-PERF",
+      "file": "FIX-05-ANOMALY-PERF.xlsx",
+      "expected_sync_status": "NEEDS_REVIEW",
+      "expected_rule_codes": [
+        "PERIOD_GAP_DETECTED",
+        "ROW_COUNT_DELTA_ANOMALY",
+        "HISTORICAL_OUTLIER_SPIKE"
+      ],
+      "notes": "Versi repo ringan untuk 3 rule_code anomali; uji stres streaming ~20 MB (< 150 MB RSS) digenerate saat runtime tes F2.8 agar repo Git tetap ramping."
+    }
+  ]
+}
