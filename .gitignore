@@ -35,6 +35,8 @@ docs/link.md
 service-account*.json
 credentials.json
 client_secret*.json
+sinergi-neraca-*.json
+.secrets/
 
 # ------------------------------------------------------------------------------
 # 3. DEPENDENSI & ARTEFAK KOMPILASI (Node.js, Next.js, Cloudflare OpenNext)
