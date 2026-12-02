@@ -10,43 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  deploy-api:
-    name: Deploy Backend Go (Koyeb)
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check Koyeb API token
-        id: check_koyeb
-        run: |
-          if [ -n "${{ secrets.KOYEB_API_TOKEN }}" ] && [ -n "${{ secrets.KOYEB_SERVICE_NAME }}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping Koyeb deploy: KOYEB_API_TOKEN atau KOYEB_SERVICE_NAME belum dikonfigurasi."
-          fi
-
-      - name: Install Koyeb CLI
-        if: steps.check_koyeb.outputs.enabled == 'true'
-        uses: koyeb-community/koyeb-actions@v2
-        with:
-          api-token: ${{ secrets.KOYEB_API_TOKEN }}
-
-      - name: Redeploy Koyeb Service
-        if: steps.check_koyeb.outputs.enabled == 'true'
-        run: koyeb service redeploy "${{ secrets.KOYEB_SERVICE_NAME }}"
-        env:
-          KOYEB_TOKEN: ${{ secrets.KOYEB_API_TOKEN }}
-
-      - name: Smoke test API /healthz
-        if: ${{ vars.API_PRODUCTION_URL != '' }}
-        run: |
-          curl --fail --retry 5 --retry-delay 5 "${{ vars.API_PRODUCTION_URL }}/healthz"
-
   deploy-web:
-    name: Deploy Frontend Next.js (Cloudflare Workers)
+    name: Deploy SINERGI (Cloudflare Workers)
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
     steps:
@@ -84,7 +49,6 @@ jobs:
         if: steps.check_cf.outputs.enabled == 'true'
         run: pnpm --filter web build:cf
         env:
-          NEXT_PUBLIC_API_BASE_URL: ${{ vars.API_PRODUCTION_URL }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.WEB_PRODUCTION_URL }}
 
       - name: Deploy to Cloudflare Workers
@@ -94,10 +58,20 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          NEXT_PUBLIC_API_BASE_URL: ${{ vars.API_PRODUCTION_URL }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.WEB_PRODUCTION_URL }}
 
       - name: Smoke test Web /api/health
-        if: ${{ vars.WEB_PRODUCTION_URL != '' }}
+        if: ${{ steps.check_cf.outputs.enabled == 'true' && vars.WEB_PRODUCTION_URL != '' }}
         run: |
           curl --fail --retry 3 --retry-delay 5 "${{ vars.WEB_PRODUCTION_URL }}/api/health"
+
+      - name: Probe Web /api/readyz (Neon DB)
+        if: ${{ steps.check_cf.outputs.enabled == 'true' && vars.WEB_PRODUCTION_URL != '' }}
+        run: |
+          http_code=$(curl -sS -o /tmp/readyz.json -w "%{http_code}" "${{ vars.WEB_PRODUCTION_URL }}/api/readyz")
+          echo "HTTP $http_code"
+          cat /tmp/readyz.json
+          echo ""
+          if [ "${{ vars.REQUIRE_READYZ }}" = "true" ] && [ "$http_code" != "200" ]; then
+            exit 1
+          fi

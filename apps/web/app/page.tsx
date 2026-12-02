@@ -1,51 +1,52 @@
 import Link from 'next/link';
 
+import { evaluateDbReadiness, pingNeonDatabase } from '@/lib/db/readiness';
+
 export const dynamic = 'force-dynamic';
 
-interface ApiHealthStatus {
-  reachable: boolean;
+interface DatabaseHealthStatus {
+  ready: boolean;
+  connected: boolean;
   statusLabel: string;
-  endpoint: string;
 }
 
-async function checkBackendHealth(): Promise<ApiHealthStatus> {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8080';
-  const endpoint = `${apiBaseUrl.replace(/\/$/, '')}/healthz`;
+async function checkPublicDatabaseHealth(): Promise<DatabaseHealthStatus> {
+  const appEnv = process.env.APP_ENV ?? process.env.NODE_ENV ?? 'development';
+  const dbUrl = (process.env.DATABASE_URL_PUBLIC ?? '').trim();
+  const configured = dbUrl.length > 0;
+  const reachable = configured ? await pingNeonDatabase(dbUrl) : false;
+  const evaluation = evaluateDbReadiness(appEnv, configured, reachable);
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
-    const response = await fetch(endpoint, {
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
+  switch (evaluation.database) {
+    case 'connected':
       return {
-        reachable: false,
-        statusLabel: `HTTP ${response.status}`,
-        endpoint,
+        ready: true,
+        connected: true,
+        statusLabel: 'Terhubung ke Neon PostgreSQL 16 (SELECT 1 OK)',
       };
-    }
-
-    const body = (await response.json()) as { status?: string; service?: string };
-    return {
-      reachable: true,
-      statusLabel: `${body.service ?? 'sinergi-api'}: ${body.status ?? 'ok'}`,
-      endpoint,
-    };
-  } catch {
-    return {
-      reachable: false,
-      statusLabel: 'Belum terhubung (jalankan backend Go atau cek env)',
-      endpoint,
-    };
+    case 'unreachable':
+      return {
+        ready: false,
+        connected: false,
+        statusLabel: 'Database terkonfigurasi tetapi tidak dapat dijangkau (fail-closed)',
+      };
+    case 'unconfigured':
+      return {
+        ready: false,
+        connected: false,
+        statusLabel: 'DATABASE_URL_PUBLIC belum dipasang di Cloudflare Workers Secrets',
+      };
+    default:
+      return {
+        ready: true,
+        connected: false,
+        statusLabel: 'Mode pengembangan lokal (DATABASE_URL_PUBLIC opsional)',
+      };
   }
 }
 
 export default async function HomePage() {
-  const apiStatus = await checkBackendHealth();
+  const dbStatus = await checkPublicDatabaseHealth();
 
   return (
     <main id="main-content" className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
@@ -60,8 +61,8 @@ export default async function HomePage() {
         <p className="mt-3 max-w-[70ch] text-base text-text-secondary">
           Sistem Informasi Neraca Terintegrasi (
           <code className="font-mono text-sm">nerasync-dashboard</code>) — kerangka awal monorepo
-          Next.js 15, Go Chi v5, dan PostgreSQL 16 (Neon) telah siap untuk tahap implementasi
-          dataset PDRB Lapangan Usaha dan Pengeluaran.
+          Next.js 15 di Cloudflare Workers, PostgreSQL 16 (Neon), dan pipeline sinkronisasi Go telah
+          siap untuk tahap implementasi dataset PDRB Lapangan Usaha dan Pengeluaran.
         </p>
 
         <section aria-labelledby="status-sistem-heading" className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -74,24 +75,24 @@ export default async function HomePage() {
               Frontend Edge Shell
             </p>
             <p className="mt-1 text-lg font-semibold text-text-primary">
-              Next.js 15 + Tailwind Tokens
+              Cloudflare Workers · Next.js 15
             </p>
             <p className="mt-2 text-sm text-status-success">▲ Siap (Zero-Login Public Shell)</p>
           </div>
 
           <div className="rounded-lg border border-border bg-surface-alt p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-              Koneksi Backend API (/healthz)
+              Koneksi Database Publik (/api/readyz)
             </p>
-            <p className="mt-1 break-all font-mono text-sm text-text-primary">
-              {apiStatus.endpoint}
+            <p className="mt-1 text-lg font-semibold text-text-primary">
+              Neon PostgreSQL 16 (Serverless HTTP)
             </p>
             <p
               className={`mt-2 text-sm font-medium ${
-                apiStatus.reachable ? 'text-status-success' : 'text-status-warning'
+                dbStatus.connected ? 'text-status-success' : 'text-status-warning'
               }`}
             >
-              {apiStatus.reachable ? `▲ ${apiStatus.statusLabel}` : `* ${apiStatus.statusLabel}`}
+              {dbStatus.connected ? `▲ ${dbStatus.statusLabel}` : `* ${dbStatus.statusLabel}`}
             </p>
           </div>
         </section>
@@ -103,6 +104,12 @@ export default async function HomePage() {
             className="font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
           >
             Cek JSON /api/health
+          </Link>
+          <Link
+            href="/api/readyz"
+            className="font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
+          >
+            Cek JSON /api/readyz
           </Link>
         </div>
       </div>
