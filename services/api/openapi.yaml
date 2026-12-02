@@ -1,13 +1,20 @@
 openapi: 3.1.0
 info:
   title: SINERGI Public & Operational API
-  version: 0.1.0-f0
-  description: Kontrak REST API baseline Fase F0 (walking skeleton). Kontrak endpoint dataset lengkap mengikuti docs/DATA_MODEL.md §7.
+  version: 1.0.0-f2
+  description: >-
+    Kontrak REST API resmi SINERGI (nerasync-dashboard) untuk diseminasi publik
+    indikator Neraca Wilayah BPS (PDRB Lapangan Usaha, Pengeluaran, & Kabupaten/Kota)
+    serta webhook sinkronisasi Google Sheets dan operasi internal.
 servers:
   - url: http://localhost:8080
+    description: Local Go API
+  - url: https://sinergi-web.thinkerstone.workers.dev
+    description: Cloudflare Workers Production Edge (ADR-13)
 paths:
   /healthz:
     get:
+      operationId: getHealthz
       summary: Liveness check backend Go
       responses:
         "200":
@@ -18,6 +25,7 @@ paths:
                 $ref: "#/components/schemas/HealthReport"
   /readyz:
     get:
+      operationId: getReadyz
       summary: Readiness check backend + koneksi database publik
       responses:
         "200":
@@ -27,13 +35,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReadinessReport"
         "503":
-          description: Database belum siap atau tidak dapat dijangkau
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetails"
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/public/ping:
     get:
+      operationId: getPublicPing
       summary: Walking skeleton ping endpoint
       responses:
         "200":
@@ -42,8 +47,377 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicPingResponse"
+  /api/v1/public/summary:
+    get:
+      operationId: getPublicSummary
+      summary: Ringkasan indikator makro aktif untuk Beranda
+      responses:
+        "200":
+          description: Ringkasan makro versi aktif terbaru
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSummaryResponse"
+  /api/v1/public/datasets:
+    get:
+      operationId: listPublicDatasets
+      summary: Daftar katalog dataset publik aktif
+      responses:
+        "200":
+          description: Daftar dataset berstatus public dengan versi aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DatasetSummary"
+  /api/v1/public/datasets/{slug}:
+    get:
+      operationId: getPublicDataset
+      summary: Metadata & versi aktif satu dataset publik
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+      responses:
+        "200":
+          description: Detail dataset publik
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatasetSummary"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/public/datasets/{slug}/bundle:
+    get:
+      operationId: getPublicDatasetBundle
+      summary: Data Bundle lengkap untuk filter klien <= 300 ms (ADR-03)
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Bundle observasi, klasifikasi, dan daftar periode aktif (tanpa tahun kosong)
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataBundleResponse"
+        "304":
+          description: Tidak ada perubahan sejak ETag terakhir
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/public/datasets/{slug}/observations:
+    get:
+      operationId: listPublicObservations
+      summary: Query observasi terpaginasi (fallback bila bundle > 500 KB gzip)
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+        - name: measure
+          in: query
+          schema:
+            type: string
+        - name: price_basis
+          in: query
+          schema:
+            $ref: "#/components/schemas/PriceBasis"
+        - name: year_from
+          in: query
+          schema:
+            type: integer
+        - name: year_to
+          in: query
+          schema:
+            type: integer
+        - name: classification_code
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 500
+            maximum: 2000
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Halaman observasi publik
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ObservationItem"
+                  total:
+                    type: integer
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/public/datasets/{slug}/classifications:
+    get:
+      operationId: listDatasetClassifications
+      summary: Hierarki klasifikasi dataset (PDRB_LU, PDRB_PENG, PDRB_KABKOTA)
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+        - name: depth
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+      responses:
+        "200":
+          description: Daftar klasifikasi terurut
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClassificationItem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/public/datasets/{slug}/export:
+    get:
+      operationId: exportPublicDataset
+      summary: Ekspor CSV/XLSX tersanitasi formula injection
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+        - name: format
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [csv, xlsx]
+      responses:
+        "200":
+          description: Berkas unduhan CSV atau XLSX
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/v1/public/search:
+    get:
+      operationId: searchPublicCatalog
+      summary: Pencarian fuzzy pg_trgm lintas dataset, klasifikasi, dan glosarium
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+      responses:
+        "200":
+          description: Hasil pencarian publik
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datasets, classifications, glossary]
+                properties:
+                  datasets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DatasetSummary"
+                  classifications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClassificationItem"
+                  glossary:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GlossaryItem"
+  /api/v1/public/glossary:
+    get:
+      operationId: listPublicGlossary
+      summary: Daftar istilah glosarium statistik publik
+      responses:
+        "200":
+          description: Daftar istilah terpublikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GlossaryItem"
+  /api/v1/webhooks/gsheets:
+    post:
+      operationId: receiveGSheetsWebhook
+      summary: Penerima sinyal webhook Apps Script (PEP-2 HMAC-SHA256 + Nonce)
+      parameters:
+        - name: X-Sinergi-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Sinergi-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookGSheetsRequest"
+      responses:
+        "202":
+          description: Sinyal diterima dan antrean sync dijadwalkan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncRunAccepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /api/v1/webhooks/gsheets/runs/{id}:
+    get:
+      operationId: getWebhookSyncRun
+      summary: Polling status sync run untuk Sidebar Apps Script
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Status sync run beserta daftar isu (maks 50)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncRunStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/internal/datasets/{slug}/rollback:
+    post:
+      operationId: rollbackDatasetVersion
+      summary: Rollback versi aktif dataset (wajib reason + audit_logs)
+      security:
+        - InternalBearer: []
+      parameters:
+        - $ref: "#/components/parameters/DatasetSlug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_version_id, reason]
+              properties:
+                target_version_id:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  minLength: 5
+      responses:
+        "200":
+          description: Rollback berhasil dan tercatat di audit_logs
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 components:
+  securitySchemes:
+    InternalBearer:
+      type: http
+      scheme: bearer
+  parameters:
+    DatasetSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-z0-9-]{3,64}$"
+  responses:
+    BadRequest:
+      description: Permintaan tidak valid
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Autentikasi gagal
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Aktor tidak berwenang
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource tidak ditemukan atau belum tersedia untuk publik (anti-enumerasi)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    PayloadTooLarge:
+      description: Ukuran payload melebihi batas 16 KB
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    RateLimited:
+      description: Batas permintaan terlampaui
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    ServiceUnavailable:
+      description: Layanan belum siap (fail-closed)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
   schemas:
+    PriceBasis:
+      type: string
+      enum: [ADHB, ADHK, IMPLISIT, NA]
+    FigureStatus:
+      type: string
+      enum: [tetap, sementara, sangat_sementara, revisi]
+    ClassificationScheme:
+      type: string
+      enum: [PDRB_LU, PDRB_PENG, PDRB_KABKOTA]
     HealthReport:
       type: object
       required: [status, service, phase, timestamp]
@@ -56,7 +430,7 @@ components:
           example: sinergi-api
         phase:
           type: string
-          example: F0
+          example: F2
         timestamp:
           type: string
           format: date-time
@@ -88,7 +462,194 @@ components:
           example: sinergi-api
         phase:
           type: string
-          example: F0
+          example: F2
+    DatasetSummary:
+      type: object
+      required: [slug, title, classification_scheme, unit, version_no, publish_at, checksum]
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        description:
+          type: ["string", "null"]
+        classification_scheme:
+          $ref: "#/components/schemas/ClassificationScheme"
+        unit:
+          type: string
+        base_year:
+          type: ["integer", "null"]
+        version_no:
+          type: integer
+        release_period:
+          type: ["string", "null"]
+        release_note:
+          type: ["string", "null"]
+        publish_at:
+          type: string
+          format: date-time
+        checksum:
+          type: string
+    ClassificationItem:
+      type: object
+      required: [scheme, code, name, level, sort_order, allow_negative]
+      properties:
+        scheme:
+          $ref: "#/components/schemas/ClassificationScheme"
+        code:
+          type: string
+        parent_code:
+          type: ["string", "null"]
+        name:
+          type: string
+        short_name:
+          type: ["string", "null"]
+        level:
+          type: integer
+        sort_order:
+          type: integer
+        allow_negative:
+          type: boolean
+    ObservationItem:
+      type: object
+      required: [region_code, period_year, period_quarter, price_basis, classification_code, measure, figure_status, is_derived]
+      properties:
+        region_code:
+          type: string
+        period_year:
+          type: integer
+        period_quarter:
+          type: integer
+          minimum: 0
+          maximum: 4
+        price_basis:
+          $ref: "#/components/schemas/PriceBasis"
+        classification_code:
+          type: string
+        measure:
+          type: string
+        value:
+          type: ["number", "null"]
+        figure_status:
+          $ref: "#/components/schemas/FigureStatus"
+        is_derived:
+          type: boolean
+    DataBundleResponse:
+      type: object
+      required: [dataset, available_periods, classifications, observations]
+      properties:
+        dataset:
+          $ref: "#/components/schemas/DatasetSummary"
+        available_periods:
+          type: array
+          description: Hanya periode yang memiliki minimal satu observasi non-kosong
+          items:
+            type: object
+            required: [year, quarter, label]
+            properties:
+              year:
+                type: integer
+              quarter:
+                type: integer
+              label:
+                type: string
+        classifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassificationItem"
+        observations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ObservationItem"
+    PublicSummaryResponse:
+      type: object
+      required: [datasets, updated_at]
+      properties:
+        datasets:
+          type: array
+          items:
+            $ref: "#/components/schemas/DatasetSummary"
+        updated_at:
+          type: string
+          format: date-time
+    GlossaryItem:
+      type: object
+      required: [slug, term, definition_md, related_terms]
+      properties:
+        slug:
+          type: string
+        term:
+          type: string
+        definition_md:
+          type: string
+        related_terms:
+          type: array
+          items:
+            type: string
+    WebhookGSheetsRequest:
+      type: object
+      required: [source_key, event, actor_email, nonce, timestamp]
+      properties:
+        source_key:
+          type: string
+        event:
+          type: string
+          enum: [publish, dry_run, change]
+        actor_email:
+          type: string
+          format: email
+        nonce:
+          type: string
+          minLength: 16
+          maxLength: 128
+        timestamp:
+          type: integer
+    SyncRunAccepted:
+      type: object
+      required: [sync_run_id, status]
+      properties:
+        sync_run_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          example: QUEUED
+    SyncRunIssue:
+      type: object
+      required: [severity, rule_code, message]
+      properties:
+        severity:
+          type: string
+          enum: [error, warning, info]
+        rule_code:
+          type: string
+        sheet_name:
+          type: ["string", "null"]
+        cell_ref:
+          type: ["string", "null"]
+        message:
+          type: string
+    SyncRunStatusResponse:
+      type: object
+      required: [sync_run_id, status, is_dry_run, issues]
+      properties:
+        sync_run_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        is_dry_run:
+          type: boolean
+        rows_read:
+          type: ["integer", "null"]
+        rows_published:
+          type: ["integer", "null"]
+        error_summary:
+          type: ["string", "null"]
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRunIssue"
     ProblemDetails:
       type: object
       required: [type, title, status, detail, instance]
@@ -102,6 +663,8 @@ components:
         detail:
           type: string
         instance:
+          type: string
+        error_code:
           type: string
         request_id:
           type: string
