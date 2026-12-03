@@ -19,9 +19,66 @@ type ReadinessPinger interface {
 	Ping(ctx context.Context) error
 }
 
+// RouterDeps mengumpulkan seluruh dependensi opsional untuk merakit Chi router SINERGI.
+type RouterDeps struct {
+	AppEnv                  string
+	CORSAllowedOrigins      []string
+	Pinger                  ReadinessPinger
+	PublicStore             PublicReaderStore
+	PublicCache             *PublicCache
+	Webhook                 WebhookConfig
+	Internal                InternalConfig
+	Now                     func() time.Time
+	PublicRateLimitPerMin   int
+	ExportRateLimitPerMin   int
+	WebhookRateLimitPerMin  int
+	InternalRateLimitPerMin int
+}
+
 // NewRouter membangun Chi router dengan middleware CORS, RequestID, rate limiting,
 // serta endpoint walking skeleton (/healthz, /readyz, /api/v1/public/ping).
 func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinger) http.Handler {
+	return NewRouterWithDeps(RouterDeps{
+		AppEnv:             appEnv,
+		CORSAllowedOrigins: corsAllowedOrigins,
+		Pinger:             pinger,
+	})
+}
+
+// NewRouterWithDeps membangun Chi router lengkap mencakup PEP-1 (Public API + LRU Cache + Export),
+// PEP-2 (Webhook Google Sheets HMAC), dan PEP-3 (Internal Admin & Cron Bearer Auth).
+func NewRouterWithDeps(deps RouterDeps) http.Handler {
+	nowFn := deps.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+
+	pubLimit := deps.PublicRateLimitPerMin
+	if pubLimit <= 0 {
+		pubLimit = 120
+	}
+	exportLimit := deps.ExportRateLimitPerMin
+	if exportLimit <= 0 {
+		exportLimit = 10
+	}
+	webhookLimit := deps.WebhookRateLimitPerMin
+	if webhookLimit <= 0 {
+		webhookLimit = 20
+	}
+	internalLimit := deps.InternalRateLimitPerMin
+	if internalLimit <= 0 {
+		internalLimit = 60
+	}
+
+	cache := deps.PublicCache
+	if cache == nil {
+		cache, _ = NewPublicCache(DefaultPublicCacheEntries, DefaultPublicCacheTTL, nowFn)
+	}
+
+	pubHandlers := newPublicHandlers(deps.PublicStore, cache, nowFn)
+	whHandlers := newWebhookHandlers(deps.Webhook, nowFn)
+	intHandlers := newInternalHandlers(deps.Internal, nowFn)
+
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
@@ -30,25 +87,16 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 	r.Use(middleware.ClientIPFromXFFTrustedProxies(1))
 	r.Use(middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   corsAllowedOrigins,
+		AllowedOrigins:   deps.CORSAllowedOrigins,
 		AllowedMethods:   []string{http.MethodGet, http.MethodHead, http.MethodOptions},
 		AllowedHeaders:   []string{"Accept", "Content-Type", "If-None-Match", "X-Request-Id"},
 		ExposedHeaders:   []string{"ETag", "X-Request-Id"},
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
-	r.Use(httprate.Limit(120, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)))
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
-		reqID := middleware.GetReqID(req.Context())
-		WriteProblemJSON(
-			w,
-			req,
-			http.StatusNotFound,
-			"RESOURCE_NOT_FOUND",
-			"Resource tidak ditemukan atau belum tersedia untuk publik.",
-			reqID,
-		)
+		writeUniformNotFound(w, req)
 	})
 
 	r.Get("/healthz", func(w http.ResponseWriter, req *http.Request) {
@@ -56,8 +104,8 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 		WriteJSON(w, http.StatusOK, domain.HealthReport{
 			Status:    "ok",
 			Service:   "sinergi-api",
-			Phase:     "F0",
-			Timestamp: time.Now().UTC(),
+			Phase:     "F2",
+			Timestamp: nowFn().UTC(),
 		})
 	})
 
@@ -65,15 +113,15 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 		w.Header().Set("Cache-Control", "no-store")
 		reqID := middleware.GetReqID(req.Context())
 
-		dbConfigured := pinger != nil && pinger.Configured()
+		dbConfigured := deps.Pinger != nil && deps.Pinger.Configured()
 		dbReachable := false
 		if dbConfigured {
-			if err := pinger.Ping(req.Context()); err == nil {
+			if err := deps.Pinger.Ping(req.Context()); err == nil {
 				dbReachable = true
 			}
 		}
 
-		report, ok := domain.EvaluateReadiness(appEnv, dbConfigured, dbReachable)
+		report, ok := domain.EvaluateReadiness(deps.AppEnv, dbConfigured, dbReachable)
 		if !ok {
 			WriteProblemJSON(
 				w,
@@ -89,14 +137,52 @@ func NewRouter(appEnv string, corsAllowedOrigins []string, pinger ReadinessPinge
 		WriteJSON(w, http.StatusOK, report)
 	})
 
+	// PEP-1: Public Read-Only API (sinergi_public_reader)
 	r.Route("/api/v1/public", func(pub chi.Router) {
+		pub.Use(httprate.Limit(pubLimit, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)))
+
 		pub.Get("/ping", func(w http.ResponseWriter, req *http.Request) {
-			w.Header().Set("Cache-Control", "public, max-age=60, s-maxage=600, stale-while-revalidate=86400")
+			w.Header().Set("Cache-Control", publicCacheControlHeader)
 			WriteJSON(w, http.StatusOK, domain.PublicPingResponse{
 				Message: "Hello SINERGI",
 				Service: "sinergi-api",
-				Phase:   "F0",
+				Phase:   "F2",
 			})
+		})
+
+		pub.Get("/summary", pubHandlers.handleSummary)
+		pub.Get("/datasets", pubHandlers.handleListDatasets)
+		pub.Get("/datasets/{slug}", pubHandlers.handleGetDataset)
+		pub.Get("/datasets/{slug}/bundle", pubHandlers.handleGetBundle)
+		pub.Get("/datasets/{slug}/observations", pubHandlers.handleGetObservations)
+		pub.Get("/datasets/{slug}/classifications", pubHandlers.handleGetClassifications)
+		pub.Get("/search", pubHandlers.handleSearch)
+		pub.Get("/glossary", pubHandlers.handleGlossary)
+
+		pub.With(
+			httprate.Limit(exportLimit, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)),
+		).Get("/datasets/{slug}/export", pubHandlers.handleExportDataset)
+	})
+
+	// PEP-2: Webhook Google Sheets (HMAC-SHA256 + Nonce + Release Officers)
+	r.Route("/api/v1/webhooks", func(wh chi.Router) {
+		wh.Use(httprate.Limit(webhookLimit, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)))
+		wh.Post("/gsheets", whHandlers.handleGSheetsWebhook)
+		wh.Get("/gsheets/runs/{id}", whHandlers.handleGetRunStatus)
+	})
+
+	// PEP-3: Internal Admin & Cron (Constant-Time Bearer Auth + Audit Log)
+	r.Route("/api/v1/internal", func(in chi.Router) {
+		in.Use(httprate.Limit(internalLimit, time.Minute, httprate.WithKeyFuncs(clientIPKeyFunc)))
+
+		in.Group(func(admin chi.Router) {
+			admin.Use(intHandlers.requireBearer(intHandlers.internalTokens, "internal_admin"))
+			admin.Post("/datasets/{slug}/rollback", intHandlers.handleRollbackDataset)
+		})
+
+		in.Group(func(cron chi.Router) {
+			cron.Use(intHandlers.requireBearer(intHandlers.cronSecrets, "internal_cron"))
+			cron.Post("/cron/sync", intHandlers.handleCronSync)
 		})
 	})
 
