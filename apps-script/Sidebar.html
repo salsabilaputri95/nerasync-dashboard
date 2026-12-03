@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SINERGI — Panel Publikasi</title>
+    <style>
+      :root {
+        --bps-blue: #004A8F;
+        --bps-blue-dark: #00366B;
+        --bps-green: #15803D;
+        --bps-orange: #C2410C;
+        --bps-red: #B91C1C;
+        --surface: #FFFFFF;
+        --canvas: #F8FAFC;
+        --border: #CBD5E1;
+        --text: #0F172A;
+        --muted: #475569;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 14px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--text);
+        background: var(--canvas);
+      }
+
+      .header {
+        background: var(--bps-blue);
+        color: #FFFFFF;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+
+      .header h1 {
+        margin: 0 0 2px 0;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+
+      .header p {
+        margin: 0;
+        font-size: 12px;
+        opacity: 0.9;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+
+      .card-title {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--muted);
+        margin: 0 0 8px 0;
+      }
+
+      .meta-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 0;
+        border-bottom: 1px dashed #E2E8F0;
+        font-size: 12px;
+      }
+
+      .meta-row:last-child {
+        border-bottom: none;
+      }
+
+      .meta-label {
+        color: var(--muted);
+      }
+
+      .meta-value {
+        font-weight: 600;
+        text-align: right;
+        word-break: break-word;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .btn-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      button {
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 8px;
+        padding: 9px 12px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color 0.15s ease;
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--bps-blue);
+        outline-offset: 2px;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--bps-blue);
+        color: #FFFFFF;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--bps-blue-dark);
+      }
+
+      .btn-secondary {
+        background: #FFFFFF;
+        color: var(--bps-blue);
+        border-color: var(--bps-blue);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: #EFF6FF;
+      }
+
+      .status-banner {
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        font-size: 12px;
+        border: 1px solid var(--border);
+        background: #F1F5F9;
+      }
+
+      .status-banner.ok {
+        background: #DCFCE7;
+        border-color: #86EFAC;
+        color: #14532D;
+      }
+
+      .status-banner.warn {
+        background: #FFEDD5;
+        border-color: #FDBA74;
+        color: #7C2D12;
+      }
+
+      .status-banner.err {
+        background: #FEE2E2;
+        border-color: #FCA5A5;
+        color: #7F1D1D;
+      }
+
+      .status-banner.info {
+        background: #EFF6FF;
+        border-color: #93C5FD;
+        color: #1E3A8A;
+      }
+
+      .status-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        margin-top: 4px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .issue-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 360px;
+        overflow-y: auto;
+      }
+
+      .issue-item {
+        border: 1px solid var(--border);
+        border-left: 4px solid var(--bps-red);
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: #FFFFFF;
+      }
+
+      .issue-item.warning {
+        border-left-color: var(--bps-orange);
+      }
+
+      .issue-item.info {
+        border-left-color: var(--bps-blue);
+      }
+
+      .issue-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+        flex-wrap: wrap;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+
+      .badge.error {
+        background: #FEE2E2;
+        color: var(--bps-red);
+      }
+
+      .badge.warning {
+        background: #FFEDD5;
+        color: var(--bps-orange);
+      }
+
+      .badge.info {
+        background: #DBEAFE;
+        color: var(--bps-blue);
+      }
+
+      .cell-btn {
+        background: #EBF3FA;
+        color: var(--bps-blue);
+        border: 1px solid #BFDBFE;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        border-radius: 6px;
+      }
+
+      .cell-btn:hover {
+        background: #DBEAFE;
+      }
+
+      .issue-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 2px;
+      }
+
+      .issue-msg {
+        font-size: 12px;
+        color: var(--muted);
+        margin: 0;
+      }
+
+      .empty-hint {
+        font-size: 12px;
+        color: var(--muted);
+        text-align: center;
+        padding: 12px 6px;
+      }
+
+      .toast {
+        font-size: 11px;
+        color: var(--bps-blue);
+        margin-top: 6px;
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <h1>SINERGI — Panel Publikasi</h1>
+      <p>Validasi &amp; publikasi otomatis data Neraca BPS</p>
+    </header>
+
+    <section class="card" aria-label="Informasi Workbook">
+      <h2 class="card-title">Metadata Tab _SINERGI</h2>
+      <div id="metaBox" class="empty-hint">Memuat metadata spreadsheet...</div>
+    </section>
+
+    <section class="card" aria-label="Aksi Publikasi">
+      <h2 class="card-title">Aksi Cepat</h2>
+      <div class="btn-group">
+        <button id="btnDryRun" class="btn-secondary" type="button">
+          Pratinjau Validasi (Dry-run)
+        </button>
+        <button id="btnPublish" class="btn-primary" type="button">
+          Publikasikan ke Dashboard
+        </button>
+      </div>
+      <div id="actionToast" class="toast" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-label="Status Sinkronisasi">
+      <h2 class="card-title">Status &amp; Hasil Validasi</h2>
+      <div id="statusBanner" class="status-banner info" role="status" aria-live="polite">
+        Siap menerima perintah validasi atau publikasi.
+      </div>
+      <div id="issueList" class="issue-list">
+        <div class="empty-hint">Belum ada daftar isu untuk ditampilkan.</div>
+      </div>
+    </section>
+
+    <script>
+      (function () {
+        var POLL_INTERVAL_MS = 2500;
+        var maxPollDurationMs = 120000;
+        var pollTimer = null;
+        var activeRunId = '';
+        var pollStartedAt = 0;
+
+        var metaBox = document.getElementById('metaBox');
+        var statusBanner = document.getElementById('statusBanner');
+        var issueList = document.getElementById('issueList');
+        var actionToast = document.getElementById('actionToast');
+        var btnDryRun = document.getElementById('btnDryRun');
+        var btnPublish = document.getElementById('btnPublish');
+
+        function setButtonsDisabled(disabled) {
+          btnDryRun.disabled = disabled;
+          btnPublish.disabled = disabled;
+        }
+
+        function setBanner(kind, mainText, subLeft, subRight) {
+          statusBanner.className = 'status-banner ' + kind;
+          statusBanner.textContent = '';
+
+          var p = document.createElement('div');
+          p.textContent = mainText;
+          statusBanner.appendChild(p);
+
+          if (subLeft || subRight) {
+            var meta = document.createElement('div');
+            meta.className = 'status-meta';
+
+            var left = document.createElement('span');
+            left.textContent = subLeft || '';
+            var right = document.createElement('span');
+            right.textContent = subRight || '';
+
+            meta.appendChild(left);
+            meta.appendChild(right);
+            statusBanner.appendChild(meta);
+          }
+        }
+
+        function renderMeta(state) {
+          metaBox.textContent = '';
+          if (!state.configured) {
+            var warn = document.createElement('div');
+            warn.className = 'status-banner warn';
+            warn.textContent = 'Script Properties belum lengkap (SINERGI_API_BASE_URL / SINERGI_WEBHOOK_SECRET).';
+            metaBox.appendChild(warn);
+          }
+
+          if (!state.metaOk || !state.meta) {
+            var err = document.createElement('div');
+            err.className = 'status-banner err';
+            err.textContent = state.metaError || 'Tab _SINERGI belum tersedia.';
+            metaBox.appendChild(err);
+            return;
+          }
+
+          var rows = [
+            ['Source Key', state.meta.sourceKey],
+            ['Status Publikasi', state.meta.statusPublikasi || '(kosong)'],
+            ['Periode Rilis', state.meta.periodeRilis || '-'],
+            ['Sheet Aktif', (state.meta.publishedSheets || []).join(', ')],
+            ['Akun Aktif', state.actorEmail || '(tidak terdeteksi)'],
+          ];
+
+          for (var i = 0; i < rows.length; i++) {
+            var row = document.createElement('div');
+            row.className = 'meta-row';
+
+            var label = document.createElement('span');
+            label.className = 'meta-label';
+            label.textContent = rows[i][0];
+
+            var val = document.createElement('span');
+            val.className = 'meta-value';
+            val.textContent = rows[i][1];
+
+            row.appendChild(label);
+            row.appendChild(val);
+            metaBox.appendChild(row);
+          }
+        }
+
+        function renderIssues(issues, totalCount) {
+          issueList.textContent = '';
+          if (!issues || issues.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'empty-hint';
+            empty.textContent = 'Tidak ada kesalahan validasi yang ditemukan.';
+            issueList.appendChild(empty);
+            return;
+          }
+
+          for (var i = 0; i < issues.length; i++) {
+            (function (iss) {
+              var sev = String(iss.severity || 'error').toLowerCase();
+              var item = document.createElement('div');
+              item.className = 'issue-item ' + sev;
+
+              var top = document.createElement('div');
+              top.className = 'issue-top';
+
+              var badge = document.createElement('span');
+              badge.className = 'badge ' + sev;
+              badge.textContent = sev.toUpperCase();
+              top.appendChild(badge);
+
+              var cellRef = iss.cell_coord || iss.cell_ref || '';
+              var sheetName = iss.sheet_name || '';
+              if (cellRef) {
+                var cellBtn = document.createElement('button');
+                cellBtn.type = 'button';
+                cellBtn.className = 'cell-btn';
+                cellBtn.textContent = cellRef;
+                cellBtn.title = 'Klik untuk menuju sel ' + cellRef;
+                cellBtn.addEventListener('click', function () {
+                  actionToast.textContent = 'Berpindah ke sel ' + cellRef + '...';
+                  google.script.run
+                    .withSuccessHandler(function (res) {
+                      actionToast.textContent = res && res.ok
+                        ? 'Kursor diarahkan ke ' + res.sheetName + '!' + res.cellCoord
+                        : (res && res.message ? res.message : 'Gagal memilih sel.');
+                    })
+                    .withFailureHandler(function (err) {
+                      actionToast.textContent = 'Gagal memilih sel: ' + (err && err.message ? err.message : err);
+                    })
+                    .sinergiFocusCell(cellRef, sheetName);
+                });
+                top.appendChild(cellBtn);
+              }
+
+              var code = document.createElement('div');
+              code.className = 'issue-code';
+              code.textContent = iss.rule_code || 'VALIDATION_ISSUE';
+
+              var msg = document.createElement('p');
+              msg.className = 'issue-msg';
+              msg.textContent = iss.message || '';
+
+              item.appendChild(top);
+              item.appendChild(code);
+              item.appendChild(msg);
+
+              if (iss.suggestion) {
+                var sug = document.createElement('p');
+                sug.className = 'issue-msg';
+                sug.textContent = 'Saran: ' + iss.suggestion;
+                item.appendChild(sug);
+              }
+
+              issueList.appendChild(item);
+            })(issues[i]);
+          }
+
+          if (totalCount > issues.length) {
+            var note = document.createElement('div');
+            note.className = 'empty-hint';
+            note.textContent = 'Menampilkan ' + issues.length + ' dari ' + totalCount + ' isu. Lihat ringkasan di tab _SINERGI_LOG.';
+            issueList.appendChild(note);
+          }
+        }
+
+        function stopPolling() {
+          if (pollTimer) {
+            clearTimeout(pollTimer);
+            pollTimer = null;
+          }
+          setButtonsDisabled(false);
+        }
+
+        function classifyBannerKind(status) {
+          var s = String(status || '').toUpperCase();
+          if (s === 'SUCCESS' || s === 'SKIPPED_NO_CHANGE') return 'ok';
+          if (s === 'NEEDS_REVIEW' || s === 'BLOCKED_DRAFT') return 'warn';
+          if (s.indexOf('FAILED') === 0 || s === 'INTERRUPTED') return 'err';
+          return 'info';
+        }
+
+        function startPolling(runId) {
+          stopPolling();
+          activeRunId = runId;
+          pollStartedAt = Date.now();
+          setButtonsDisabled(true);
+          pollOnce();
+        }
+
+        function pollOnce() {
+          var elapsedMs = Date.now() - pollStartedAt;
+          var elapsedSec = Math.floor(elapsedMs / 1000);
+          if (elapsedMs > maxPollDurationMs) {
+            stopPolling();
+            setBanner(
+              'warn',
+              'Batas waktu polling 120 detik tercapai. Proses sinkronisasi mungkin masih berjalan di latar belakang; cek tab _SINERGI_LOG.',
+              'Run ID: ' + activeRunId,
+              '120 dtk'
+            );
+            return;
+          }
+
+          setBanner(
+            'info',
+            'Memeriksa status sinkronisasi dari server SINERGI...',
+            'Run ID: ' + activeRunId,
+            elapsedSec + ' / ' + Math.floor(maxPollDurationMs / 1000) + ' dtk'
+          );
+
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (!res) {
+                pollTimer = setTimeout(pollOnce, POLL_INTERVAL_MS);
+                return;
+              }
+              if (!res.ok) {
+                if (res.terminal) {
+                  stopPolling();
+                  setBanner('err', res.message || 'Gagal membaca status run.', 'Run ID: ' + activeRunId, '');
+                } else {
+                  pollTimer = setTimeout(pollOnce, POLL_INTERVAL_MS);
+                }
+                return;
+              }
+
+              renderIssues(res.issues || [], res.issueCount || 0);
+
+              if (res.terminal) {
+                stopPolling();
+                var kind = classifyBannerKind(res.status);
+                setBanner(
+                  kind,
+                  'Status akhir: ' + res.status + ' (' + (res.issueCount || 0) + ' isu).',
+                  'Run ID: ' + res.runId,
+                  'Selesai'
+                );
+                return;
+              }
+
+              pollTimer = setTimeout(pollOnce, POLL_INTERVAL_MS);
+            })
+            .withFailureHandler(function (err) {
+              stopPolling();
+              setBanner('err', 'Galat saat polling status: ' + (err && err.message ? err.message : err), '', '');
+            })
+            .sinergiPollRunStatus(activeRunId);
+        }
+
+        function triggerAction(eventType) {
+          if (eventType === 'publish') {
+            var ok = window.confirm('Publikasikan data dari spreadsheet ini ke dashboard publik SINERGI?');
+            if (!ok) {
+              return;
+            }
+          }
+          actionToast.textContent = 'Mengirim permintaan ' + eventType + '...';
+          setButtonsDisabled(true);
+
+          google.script.run
+            .withSuccessHandler(function (res) {
+              if (!res || !res.ok) {
+                setButtonsDisabled(false);
+                actionToast.textContent = '';
+                setBanner('err', (res && res.message) ? res.message : 'Permintaan gagal dikirim.', '', '');
+                return;
+              }
+              actionToast.textContent = 'Permintaan diterima (' + res.runId + ').';
+              startPolling(res.runId);
+            })
+            .withFailureHandler(function (err) {
+              setButtonsDisabled(false);
+              actionToast.textContent = '';
+              setBanner('err', 'Gagal memanggil konektor: ' + (err && err.message ? err.message : err), '', '');
+            })
+            .sinergiRunFromSidebar(eventType);
+        }
+
+        btnDryRun.addEventListener('click', function () {
+          triggerAction('validate');
+        });
+
+        btnPublish.addEventListener('click', function () {
+          triggerAction('publish');
+        });
+
+        google.script.run
+          .withSuccessHandler(function (state) {
+            if (!state) {
+              return;
+            }
+            if (state.maxPollDurationMs) {
+              maxPollDurationMs = state.maxPollDurationMs;
+            }
+            renderMeta(state);
+            if (state.lastRun && state.lastRun.runId && state.lastRun.runId !== '-') {
+              startPolling(state.lastRun.runId);
+            }
+          })
+          .withFailureHandler(function (err) {
+            metaBox.textContent = 'Gagal memuat status awal: ' + (err && err.message ? err.message : err);
+          })
+          .sinergiGetSidebarState();
+      })();
+    </script>
+  </body>
+</html>
