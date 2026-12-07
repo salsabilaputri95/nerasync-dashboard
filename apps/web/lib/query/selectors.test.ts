@@ -1,0 +1,359 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  createSinergiApiClient,
+  type DataBundleResponse,
+  type ObservationItem,
+} from '@/lib/api/client';
+import { fetchDatasetBundleWithFallback } from './bundle-fetcher';
+import { DEFAULT_DATASET_FILTER } from './filter-parsers';
+import {
+  resolveActivePeriod,
+  selectAvailablePeriods,
+  selectComboSeries,
+  selectHorizontalRankItems,
+  selectKpiSnapshot,
+  selectStackedShareData,
+  selectTreemapNodes,
+  selectWaterfallItems,
+} from './selectors';
+
+const sampleBundle: DataBundleResponse = {
+  dataset: {
+    slug: 'pdrb-lu',
+    title: 'PDRB Lapangan Usaha',
+    description: 'Data sintetis uji F4.2',
+    classification_scheme: 'PDRB_LU',
+    unit: 'Miliar Rupiah',
+    base_year: 2010,
+    version_no: 1,
+    release_period: '2025-TW2',
+    release_note: null,
+    publish_at: '2026-05-01T03:00:00Z',
+    checksum: 'abc123def456',
+  },
+  available_periods: [
+    { year: 2024, quarter: 0, label: '2024' },
+    { year: 2025, quarter: 0, label: '2025' },
+  ],
+  classifications: [
+    {
+      scheme: 'PDRB_LU',
+      code: 'TOTAL',
+      parent_code: null,
+      name: 'PDRB Total',
+      short_name: 'Total',
+      level: 0,
+      sort_order: 0,
+      allow_negative: false,
+    },
+    {
+      scheme: 'PDRB_LU',
+      code: 'A',
+      parent_code: null,
+      name: 'Pertanian, Kehutanan, dan Perikanan',
+      short_name: 'Pertanian',
+      level: 1,
+      sort_order: 1,
+      allow_negative: false,
+    },
+    {
+      scheme: 'PDRB_LU',
+      code: 'C',
+      parent_code: null,
+      name: 'Industri Pengolahan',
+      short_name: 'Industri',
+      level: 1,
+      sort_order: 2,
+      allow_negative: false,
+    },
+    {
+      scheme: 'PDRB_LU',
+      code: 'C.10',
+      parent_code: 'C',
+      name: 'Industri Makanan dan Minuman',
+      short_name: 'Makanan & Minuman',
+      level: 2,
+      sort_order: 3,
+      allow_negative: false,
+    },
+    {
+      scheme: 'PDRB_LU',
+      code: 'G',
+      parent_code: null,
+      name: 'Perdagangan Besar dan Eceran',
+      short_name: 'Perdagangan',
+      level: 1,
+      sort_order: 4,
+      allow_negative: false,
+    },
+  ],
+  observations: [
+    // Tahun 2024 & 2025 berisi data; tahun 2026 bernilai null (harus di-skip!)
+    {
+      region_code: '7300',
+      period_year: 2024,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'TOTAL',
+      measure: 'nilai',
+      value: 300,
+      figure_status: 'tetap',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2024,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'TOTAL',
+      measure: 'yoy',
+      value: 4.8,
+      figure_status: 'tetap',
+      is_derived: true,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'TOTAL',
+      measure: 'nilai',
+      value: 318,
+      figure_status: 'sementara',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'TOTAL',
+      measure: 'yoy',
+      value: 6.0,
+      figure_status: 'sementara',
+      is_derived: true,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'A',
+      measure: 'nilai',
+      value: 120,
+      figure_status: 'sementara',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'C',
+      measure: 'nilai',
+      value: 140,
+      figure_status: 'sementara',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'C.10',
+      measure: 'nilai',
+      value: 95,
+      figure_status: 'sementara',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'G',
+      measure: 'nilai',
+      value: 58,
+      figure_status: 'sementara',
+      is_derived: false,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'A',
+      measure: 'sumber_pertumbuhan',
+      value: 2.1,
+      figure_status: 'sementara',
+      is_derived: true,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'C',
+      measure: 'sumber_pertumbuhan',
+      value: 4.3,
+      figure_status: 'sementara',
+      is_derived: true,
+    },
+    {
+      region_code: '7300',
+      period_year: 2025,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'G',
+      measure: 'sumber_pertumbuhan',
+      value: -0.4,
+      figure_status: 'sementara',
+      is_derived: true,
+    },
+    {
+      region_code: '7300',
+      period_year: 2026,
+      period_quarter: 0,
+      price_basis: 'ADHK',
+      classification_code: 'TOTAL',
+      measure: 'nilai',
+      value: null,
+      figure_status: 'sangat_sementara',
+      is_derived: false,
+    },
+  ],
+};
+
+describe('Dataset selectors & Skip Empty Periods', () => {
+  it('excludes empty years/periods (null values) from available periods and combo series', () => {
+    const periods = selectAvailablePeriods(sampleBundle.observations, '7300');
+    expect(periods.map((p) => p.label)).toEqual(['2024', '2025']);
+
+    const combo = selectComboSeries(sampleBundle, DEFAULT_DATASET_FILTER);
+    expect(combo.map((pt) => pt.period.label)).toEqual(['2024', '2025']);
+    expect(combo[1]?.value).toBe(318);
+    expect(combo[1]?.growth).toBe(6.0);
+  });
+
+  it('builds treemap root, drill-down children, waterfall, stacked 100%, ranking, and KPI snapshot', () => {
+    const periods = selectAvailablePeriods(sampleBundle.observations, '7300');
+    const active = resolveActivePeriod(periods, null, null);
+    expect(active?.label).toBe('2025');
+
+    const rootTree = selectTreemapNodes(sampleBundle, DEFAULT_DATASET_FILTER, active);
+    expect(rootTree[0]?.code).toBe('C');
+    expect(rootTree[0]?.hasChildren).toBe(true);
+
+    const childTree = selectTreemapNodes(
+      sampleBundle,
+      { ...DEFAULT_DATASET_FILTER, parent: 'C' },
+      active,
+    );
+    expect(childTree).toHaveLength(1);
+    expect(childTree[0]?.code).toBe('C.10');
+
+    const waterfall = selectWaterfallItems(sampleBundle, DEFAULT_DATASET_FILTER, active);
+    expect(waterfall[waterfall.length - 1]?.isTotal).toBe(true);
+    expect(waterfall[waterfall.length - 1]?.value).toBeCloseTo(6.0, 2);
+
+    const stacked = selectStackedShareData(sampleBundle, DEFAULT_DATASET_FILTER);
+    expect(stacked.periods.map((p) => p.label)).toEqual(['2025']);
+    const sum2025 = stacked.series.reduce((acc, s) => acc + (s.values[0] ?? 0), 0);
+    expect(sum2025).toBeCloseTo(100, 0);
+
+    const ranked = selectHorizontalRankItems(sampleBundle, DEFAULT_DATASET_FILTER, active);
+    expect(ranked.map((r) => r.code)).toEqual(['C', 'A', 'G']);
+
+    const kpi = selectKpiSnapshot(sampleBundle, DEFAULT_DATASET_FILTER, active);
+    expect(kpi.totalValue).toBe(318);
+    expect(kpi.yoyGrowth).toBe(6.0);
+    expect(kpi.topSector?.code).toBe('C');
+    expect(kpi.figureStatus).toBe('sementara');
+  });
+
+  it('runs local filtering on 5,000 observations well within <= 300 ms budget', () => {
+    const largeObs: ObservationItem[] = [];
+    for (let i = 0; i < 5000; i++) {
+      largeObs.push({
+        region_code: '7300',
+        period_year: 2015 + (i % 11),
+        period_quarter: (i % 4) + 1,
+        price_basis: 'ADHK',
+        classification_code: i % 3 === 0 ? 'A' : i % 3 === 1 ? 'C' : 'G',
+        measure: 'nilai',
+        value: 100 + (i % 50),
+        figure_status: 'tetap',
+        is_derived: false,
+      });
+    }
+    const bigBundle: DataBundleResponse = { ...sampleBundle, observations: largeObs };
+    const start = performance.now();
+    const periods = selectAvailablePeriods(bigBundle.observations, '7300');
+    const active = resolveActivePeriod(periods, 2025, 4);
+    selectTreemapNodes(bigBundle, DEFAULT_DATASET_FILTER, active);
+    selectStackedShareData(bigBundle, DEFAULT_DATASET_FILTER);
+    selectHorizontalRankItems(bigBundle, DEFAULT_DATASET_FILTER, active);
+    const elapsedMs = performance.now() - start;
+
+    expect(elapsedMs).toBeLessThan(300);
+  });
+});
+
+describe('fetchDatasetBundleWithFallback (> 500 KB automatic fallback)', () => {
+  it('uses /bundle directly when payload is within threshold', async () => {
+    const stubFetch: typeof fetch = async () =>
+      new Response(JSON.stringify(sampleBundle), {
+        status: 200,
+        headers: { 'content-type': 'application/json', 'content-length': '2048' },
+      });
+
+    const client = createSinergiApiClient('https://api.example.test', stubFetch);
+    const result = await fetchDatasetBundleWithFallback('pdrb-lu', DEFAULT_DATASET_FILTER, client);
+    expect(result.mode).toBe('bundle');
+    expect(result.bundle.observations.every((o) => o.value !== null)).toBe(true);
+  });
+
+  it('falls back to /observations + /classifications when bundle exceeds 500 KB threshold', async () => {
+    const requestedUrls: string[] = [];
+    const stubFetch: typeof fetch = async (input) => {
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+
+      if (url.endsWith('/bundle')) {
+        return new Response(JSON.stringify(sampleBundle), {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'content-length': String(600 * 1024) },
+        });
+      }
+      if (url.includes('/classifications')) {
+        return new Response(JSON.stringify({ items: sampleBundle.classifications }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.includes('/observations')) {
+        return new Response(
+          JSON.stringify({
+            items: sampleBundle.observations.slice(0, 4),
+            total: 4,
+            limit: 2000,
+            offset: 0,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify(sampleBundle.dataset), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    const client = createSinergiApiClient('https://api.example.test', stubFetch);
+    const result = await fetchDatasetBundleWithFallback('pdrb-lu', DEFAULT_DATASET_FILTER, client);
+    expect(result.mode).toBe('observations_fallback');
+    expect(requestedUrls.some((u) => u.includes('/observations'))).toBe(true);
+    expect(requestedUrls.some((u) => u.includes('/classifications'))).toBe(true);
+  });
+});

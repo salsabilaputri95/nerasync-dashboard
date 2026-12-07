@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatGrowthPercent, formatStatNumber } from './number';
+import {
+  formatCompactIdr,
+  formatFigureStatusLabel,
+  formatFigureStatusMarker,
+  formatGrowthPercent,
+  formatPeriodLabel,
+  formatStatNumber,
+} from './number';
 
 describe('formatStatNumber', () => {
   it('formats standard positive numbers with id-ID separators', () => {
@@ -28,5 +35,27 @@ describe('formatGrowthPercent', () => {
 
   it('handles missing values safely', () => {
     expect(formatGrowthPercent(null)).toBe('—');
+  });
+});
+
+describe('formatCompactIdr, figure status, and period labels', () => {
+  it('abbreviates billions into T, M, and Jt cleanly', () => {
+    expect(formatCompactIdr(812300)).toBe('Rp 812,3 T');
+    expect(formatCompactIdr(48.2)).toBe('Rp 48,2 M');
+    expect(formatCompactIdr(-1200)).toBe('-Rp 1,2 T');
+    expect(formatCompactIdr(null)).toBe('—');
+  });
+
+  it('maps BPS figure status markers and accessible labels', () => {
+    expect(formatFigureStatusMarker('sementara')).toBe('*');
+    expect(formatFigureStatusMarker('sangat_sementara')).toBe('**');
+    expect(formatFigureStatusMarker('revisi')).toBe('r');
+    expect(formatFigureStatusMarker('tetap')).toBe('');
+    expect(formatFigureStatusLabel('sangat_sementara')).toContain('**');
+  });
+
+  it('formats annual and quarterly period labels', () => {
+    expect(formatPeriodLabel(2025, 0)).toBe('2025');
+    expect(formatPeriodLabel(2025, 3)).toBe('2025-TW3');
   });
 });

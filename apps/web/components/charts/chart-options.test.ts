@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildComboBarLineOption,
+  buildHorizontalRankOption,
+  buildStackedShareOption,
+  buildTreemapOption,
+  buildWaterfallOption,
+} from './chart-options';
+import {
+  buildExportWatermarkGraphic,
+  OKABE_ITO_PALETTE,
+  SINERGI_DARK_THEME,
+  SINERGI_LIGHT_THEME,
+} from './echarts-setup';
+
+describe('Modular ECharts 5 option builders (Okabe-Ito, Light/Dark, Reduced Motion, BPS Watermark)', () => {
+  it('builds Combo Bar/Line option respecting reducedMotion and watermark', () => {
+    const opt = buildComboBarLineOption(
+      [
+        {
+          period: { year: 2024, quarter: 0, label: '2024' },
+          value: 300,
+          growth: 4.8,
+          figureStatus: 'tetap',
+        },
+        {
+          period: { year: 2025, quarter: 0, label: '2025' },
+          value: 318,
+          growth: 6.0,
+          figureStatus: 'sementara',
+        },
+      ],
+      {
+        theme: 'light',
+        reducedMotion: true,
+        includeWatermark: true,
+        sourceLabel: 'SINERGI SulSel',
+        valueLabel: 'PDRB ADHK',
+        growthLabel: 'YoY (%)',
+        unit: 'Miliar Rp',
+      },
+    );
+
+    expect(opt.animation).toBe(false);
+    expect(opt.color).toEqual([SINERGI_LIGHT_THEME.primary, SINERGI_LIGHT_THEME.accent]);
+    const graphic = opt.graphic as { style?: { text?: string } }[];
+    expect(graphic[0]?.style?.text).toContain('Sumber: BPS');
+  });
+
+  it('builds Treemap option using Okabe-Ito palette and linked highlight border', () => {
+    const opt = buildTreemapOption(
+      [
+        { code: 'C', name: 'Industri', value: 140, sharePercent: 44.03, hasChildren: true },
+        { code: 'A', name: 'Pertanian', value: 120, sharePercent: 37.74, hasChildren: false },
+      ],
+      { theme: 'dark', reducedMotion: false, unit: 'Miliar Rp', highlightedCode: 'C' },
+    );
+
+    expect(opt.color).toEqual([...OKABE_ITO_PALETTE]);
+    const series = opt.series as {
+      data?: { code?: string; itemStyle?: { borderWidth?: number } }[];
+    }[];
+    expect(series[0]?.data?.[0]?.itemStyle?.borderWidth).toBe(3);
+    expect(series[0]?.data?.[1]?.itemStyle?.borderWidth).toBe(2);
+  });
+
+  it('builds Waterfall option with diverging positive, negative, and total bar colors', () => {
+    const opt = buildWaterfallOption(
+      [
+        { code: 'C', name: 'Industri', value: 4.3 },
+        { code: 'G', name: 'Perdagangan', value: -0.4 },
+        { code: 'TOTAL', name: 'Total', value: 3.9, isTotal: true },
+      ],
+      { theme: 'light', reducedMotion: false },
+    );
+
+    const series = opt.series as { data?: { itemStyle?: { color?: string } }[] }[];
+    const bars = series[1]?.data ?? [];
+    expect(bars[0]?.itemStyle?.color).toBe(SINERGI_LIGHT_THEME.positive);
+    expect(bars[1]?.itemStyle?.color).toBe(SINERGI_LIGHT_THEME.negative);
+    expect(bars[2]?.itemStyle?.color).toBe(SINERGI_LIGHT_THEME.totalBar);
+  });
+
+  it('builds Stacked 100% and Horizontal Rank options cleanly for dark theme', () => {
+    const stacked = buildStackedShareOption(
+      {
+        periods: [{ year: 2025, quarter: 0, label: '2025' }],
+        series: [
+          { code: 'C', name: 'Industri', values: [60] },
+          { code: 'A', name: 'Pertanian', values: [40] },
+        ],
+      },
+      { theme: 'dark', reducedMotion: false },
+    );
+    expect((stacked.yAxis as { max?: number }).max).toBe(100);
+
+    const ranked = buildHorizontalRankOption(
+      [
+        { code: 'C', name: 'Industri', value: 6.2, figureStatus: 'tetap' },
+        { code: 'G', name: 'Perdagangan', value: -1.1, figureStatus: 'tetap' },
+      ],
+      { theme: 'dark', reducedMotion: true, unitLabel: '%', isPercent: true },
+    );
+    const series = ranked.series as { data?: { itemStyle?: { color?: string } }[] }[];
+    // Data dibalik agar peringkat tertinggi tampil di paling atas sumbu Y
+    expect(series[0]?.data?.[0]?.itemStyle?.color).toBe(SINERGI_DARK_THEME.negative);
+    expect(series[0]?.data?.[1]?.itemStyle?.color).toBe(SINERGI_DARK_THEME.positive);
+  });
+
+  it('always includes "Sumber: BPS" on exported watermark graphic', () => {
+    const wm = buildExportWatermarkGraphic('BPS Provinsi Sulawesi Selatan', 'light');
+    expect(wm[0]?.style.text).toBe('BPS Provinsi Sulawesi Selatan');
+    const wmAuto = buildExportWatermarkGraphic('SINERGI', 'dark');
+    expect(wmAuto[0]?.style.text).toBe('Sumber: BPS — SINERGI');
+  });
+});
