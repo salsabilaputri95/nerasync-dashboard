@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+import { AppProviders } from '@/components/providers/AppProviders';
+
 import './globals.css';
 
 const inter = Inter({
@@ -24,9 +26,20 @@ export const metadata: Metadata = {
     'Platform dashboard analitik publik untuk diseminasi indikator Neraca Wilayah BPS secara interaktif dan terbuka.',
 };
 
+const themeInitScript = `
+(function(){try{var t=localStorage.getItem('sinergi-theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}}catch(e){}})();
+`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    <html
+      lang="id"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-screen bg-bg font-sans text-text-primary antialiased">
         <a
           href="#main-content"
@@ -34,7 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Lewati ke konten utama
         </a>
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
