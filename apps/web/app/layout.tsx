@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import { SiteHeader } from '@/components/layout/SiteHeader';
 import { AppProviders } from '@/components/providers/AppProviders';
 
 import './globals.css';
@@ -21,9 +23,18 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'SINERGI — Sistem Informasi Neraca Terintegrasi',
+  title: {
+    default: 'SINERGI — Sistem Informasi Neraca Terintegrasi',
+    template: '%s · SINERGI BPS',
+  },
   description:
     'Platform dashboard analitik publik untuk diseminasi indikator Neraca Wilayah BPS secara interaktif dan terbuka.',
+  openGraph: {
+    title: 'SINERGI — Sistem Informasi Neraca Terintegrasi',
+    description:
+      'Dashboard analitik publik indikator PDRB Lapangan Usaha, Pengeluaran, dan Kabupaten/Kota.',
+    images: ['/api/og'],
+  },
 };
 
 const themeInitScript = `
@@ -40,14 +51,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-screen bg-bg font-sans text-text-primary antialiased">
+      <body className="flex min-h-screen flex-col bg-bg font-sans text-text-primary antialiased">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:outline-none focus:ring-2 focus:ring-[var(--ui-focus-ring)]"
         >
           Lewati ke konten utama
         </a>
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          <SiteHeader />
+          <div className="flex-1">{children}</div>
+          <SiteFooter />
+        </AppProviders>
       </body>
     </html>
   );
