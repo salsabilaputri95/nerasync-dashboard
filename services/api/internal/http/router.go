@@ -178,11 +178,18 @@ func NewRouterWithDeps(deps RouterDeps) http.Handler {
 		in.Group(func(admin chi.Router) {
 			admin.Use(intHandlers.requireBearer(intHandlers.internalTokens, "internal_admin"))
 			admin.Post("/datasets/{slug}/rollback", intHandlers.handleRollbackDataset)
+			admin.Post("/config/sync", intHandlers.handleConfigSync)
+			admin.Post("/mappings/dry-run", intHandlers.handleMappingDryRun)
+			admin.Get("/versions/{id}/diff", intHandlers.handleVersionDiff)
+			admin.Post("/versions/{id}/approve", intHandlers.handleApproveVersion)
+			admin.Post("/versions/{id}/reject", intHandlers.handleRejectVersion)
+			admin.Post("/versions/{id}/restore-archive", intHandlers.handleRestoreArchive)
 		})
 
 		in.Group(func(cron chi.Router) {
 			cron.Use(intHandlers.requireBearer(intHandlers.cronSecrets, "internal_cron"))
 			cron.Post("/cron/sync", intHandlers.handleCronSync)
+			cron.Post("/maintenance/retention", intHandlers.handleMaintenanceRetention)
 		})
 	})
 
