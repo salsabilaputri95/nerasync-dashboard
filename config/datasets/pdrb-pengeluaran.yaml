@@ -1,0 +1,22 @@
+slug: pdrb-pengeluaran
+title: PDRB Menurut Pengeluaran Provinsi Sulawesi Selatan
+description: >-
+  Komposisi PDRB berdasarkan komponen permintaan akhir: konsumsi rumah tangga,
+  LNPRT, konsumsi pemerintah, PMTB, perubahan inventori, dan net ekspor barang
+  serta jasa (termasuk dukungan nilai negatif pada PI & Net Ekspor).
+visibility: public
+classification_scheme: PDRB_PENG
+unit: Miliar Rupiah
+base_year: 2010
+source_keys:
+  - src_pdrb_sulsel
+revalidate_tags:
+  - home
+  - search-index
+  - dataset:pdrb-pengeluaran
+validation:
+  sum_tolerance: 0.05
+  distribution_tolerance: 0.05
+  growth_tolerance_pp: 0.01
+  row_count_drop_threshold: 0.20
+  outlier_threshold_ratio: 0.25

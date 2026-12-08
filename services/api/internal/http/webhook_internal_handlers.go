@@ -178,6 +178,8 @@ type InternalConfig struct {
 	CronSecretProvider    func() []string
 	Rollback              RollbackService
 	Cron                  CronSyncService
+	Ops                   InternalOpsService
+	Maintenance           MaintenanceService
 	Audit                 AuditLogger
 }
 

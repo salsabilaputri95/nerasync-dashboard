@@ -1,0 +1,127 @@
+name: Maintenance Retention & Encrypted DB Backup
+
+on:
+  schedule:
+    # Retensi harian 02:00 WIB (19:00 UTC)
+    - cron: "0 19 * * *"
+    # Backup mingguan pg_dump terenkripsi setiap Minggu 03:00 WIB (Sabtu 20:00 UTC)
+    - cron: "0 20 * * 6"
+  workflow_dispatch:
+    inputs:
+      run_backup:
+        description: "Jalankan pg_dump terenkripsi & uji restore dry-run (VER-05)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sinergi-backup-maintenance
+  cancel-in-progress: false
+
+jobs:
+  daily-retention:
+    name: Daily Retention Maintenance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: services/api/go.sum
+
+      - name: Build syncctl
+        working-directory: services/api
+        run: go build -o bin/syncctl ./cmd/syncctl
+
+      - name: Call retention endpoint
+        env:
+          SINERGI_API_BASE_URL: ${{ vars.SINERGI_API_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SINERGI_API_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SINERGI_API_BASE_URL atau CRON_SECRET belum disetel; melewati retensi live."
+            exit 0
+          fi
+          ./services/api/bin/syncctl retention --api-url "$SINERGI_API_BASE_URL"
+
+  weekly-encrypted-backup:
+    name: Weekly Encrypted pg_dump & Portability Restore Check (VER-05)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 20 * * 6'
+    services:
+      postgres-verify:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sinergi_restore_check
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 client & OpenSSL
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client-16 openssl
+
+      - name: Dry-run schema migration & pg_dump/pg_restore portability check (VER-05)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d sinergi_restore_check -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          CREATE EXTENSION IF NOT EXISTS pg_trgm;
+          CREATE EXTENSION IF NOT EXISTS unaccent;
+          DO $$ BEGIN
+            CREATE ROLE sinergi_public_reader NOLOGIN;
+          EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+          DO $$ BEGIN
+            CREATE ROLE sinergi_writer NOLOGIN;
+          EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+          SQL
+
+          for f in services/api/migrations/0001_initial_schema.sql services/api/migrations/0002_seed_classifications.sql services/api/migrations/0003_role_grants.sql; do
+            awk '/-- \+goose Up/{flag=1;next}/-- \+goose Down/{flag=0}flag' "$f" \
+              | psql -h 127.0.0.1 -U postgres -d sinergi_restore_check -v ON_ERROR_STOP=1
+          done
+
+          pg_dump -h 127.0.0.1 -U postgres -d sinergi_restore_check --format=custom --file=/tmp/verify.dump
+          createdb -h 127.0.0.1 -U postgres sinergi_restore_target
+          pg_restore -h 127.0.0.1 -U postgres -d sinergi_restore_target --no-owner --no-privileges /tmp/verify.dump
+          echo "VER-05 portability restore check PASSED"
+
+      - name: Encrypted production pg_dump (when DATABASE_URL_MIGRATOR & BACKUP_ENCRYPTION_KEY set)
+        env:
+          DATABASE_URL_MIGRATOR: ${{ secrets.DATABASE_URL_MIGRATOR }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$DATABASE_URL_MIGRATOR" ] || [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "Secret backup produksi belum disetel; melewati dump produksi."
+            exit 0
+          fi
+          mkdir -p backups
+          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          pg_dump "$DATABASE_URL_MIGRATOR" --format=custom --no-owner \
+            | openssl enc -aes-256-cbc -salt -pbkdf2 -pass env:BACKUP_ENCRYPTION_KEY \
+            -out "backups/sinergi-${STAMP}.dump.enc"
+
+      - name: Upload encrypted backup artifact (30-day retention)
+        if: hashFiles('backups/*.dump.enc') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sinergi-encrypted-db-backup
+          path: backups/*.dump.enc
+          retention-days: 30

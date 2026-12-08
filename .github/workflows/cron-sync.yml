@@ -1,0 +1,57 @@
+name: Scheduled Sync (Fallback Cron)
+
+on:
+  schedule:
+    # Setiap jam selama jam kerja WIB (08:00-17:00 WIB = 01:00-10:00 UTC, Senin-Jumat)
+    - cron: "0 1-10 * * 1-5"
+    # Setiap 3 jam di luar jam kerja & akhir pekan (KPI-08)
+    - cron: "0 13,16,19,22 * * *"
+  workflow_dispatch:
+    inputs:
+      source_key:
+        description: "Opsional: kunci sumber tertentu (kosongkan untuk semua sumber aktif)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sinergi-cron-sync
+  cancel-in-progress: false
+
+jobs:
+  validate-and-sync:
+    name: Validate Config-as-Code & Trigger Sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: services/api/go.sum
+
+      - name: Build syncctl
+        working-directory: services/api
+        run: go build -o bin/syncctl ./cmd/syncctl
+
+      - name: Validate Config-as-Code YAML schemas
+        run: ./services/api/bin/syncctl validate-config --config-dir ./config
+
+      - name: Trigger scheduled sync (skip safely if secrets not configured yet)
+        env:
+          SINERGI_API_BASE_URL: ${{ vars.SINERGI_API_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_SOURCE_KEY: ${{ inputs.source_key }}
+        run: |
+          if [ -z "$SINERGI_API_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SINERGI_API_BASE_URL atau CRON_SECRET belum disetel; melewati panggilan API live."
+            exit 0
+          fi
+          ./services/api/bin/syncctl sync \
+            --api-url "$SINERGI_API_BASE_URL" \
+            --source-key "$INPUT_SOURCE_KEY"

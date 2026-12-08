@@ -1,0 +1,61 @@
+# Sumber Spreadsheet Utama Tim Neraca Wilayah (Config-as-Code)
+# ID file Google Sheets/Drive dibaca dari environment variable agar tidak bocor di Git publik.
+source_key: src_pdrb_sulsel
+name: Workbook PDRB Provinsi & 24 Kabupaten/Kota Sulawesi Selatan
+provider: gsheets
+external_id_env: SINERGI_SOURCE_PDRB_SULSEL_ID
+active: true
+sync_schedule_cron: "0 1-10 * * 1-5"
+release_officers:
+  - pj.neraca@bps.go.id
+sheets:
+  - sheet_name: LU_ADHB
+    header_row: 2
+    data_start_row: 3
+    data_end_row: 20
+    code_col: A
+    label_col: B
+    default_region_code: "7300"
+    scheme: PDRB_LU
+    price_basis: ADHB
+    default_measure: nilai
+  - sheet_name: LU_ADHK
+    header_row: 2
+    data_start_row: 3
+    data_end_row: 20
+    code_col: A
+    label_col: B
+    default_region_code: "7300"
+    scheme: PDRB_LU
+    price_basis: ADHK
+    default_measure: nilai
+  - sheet_name: PENG_ADHB
+    header_row: 2
+    data_start_row: 3
+    data_end_row: 9
+    code_col: A
+    label_col: B
+    default_region_code: "7300"
+    scheme: PDRB_PENG
+    price_basis: ADHB
+    default_measure: nilai
+  - sheet_name: PDRB
+    header_row: 3
+    data_start_row: 4
+    data_end_row: 28
+    code_col: A
+    label_col: B
+    default_region_code: "7300"
+    scheme: PDRB_KABKOTA
+    price_basis: ADHB
+    default_measure: nilai
+  - sheet_name: PDRB
+    header_row: 32
+    data_start_row: 33
+    data_end_row: 57
+    code_col: A
+    label_col: B
+    default_region_code: "7300"
+    scheme: PDRB_KABKOTA
+    price_basis: ADHK
+    default_measure: nilai

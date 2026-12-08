@@ -1,0 +1,21 @@
+slug: pdrb-kabkota-sulsel
+title: PDRB 24 Kabupaten/Kota Provinsi Sulawesi Selatan
+description: >-
+  Seri PDRB ADHB, ADHK 2010, laju pertumbuhan, distribusi, dan indeks implisit
+  untuk 24 kabupaten/kota di Provinsi Sulawesi Selatan beserta total provinsi.
+visibility: public
+classification_scheme: PDRB_KABKOTA
+unit: Miliar Rupiah
+base_year: 2010
+source_keys:
+  - src_pdrb_sulsel
+revalidate_tags:
+  - home
+  - search-index
+  - dataset:pdrb-kabkota-sulsel
+validation:
+  sum_tolerance: 0.05
+  distribution_tolerance: 0.05
+  growth_tolerance_pp: 0.01
+  row_count_drop_threshold: 0.20
+  outlier_threshold_ratio: 0.25
