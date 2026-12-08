@@ -6,7 +6,8 @@ vi.mock('next/cache', () => ({
   revalidateTag: (...args: unknown[]) => revalidateTagMock(...args),
 }));
 
-import { constantTimeEqual, isAllowedRevalidateTag, POST } from './route';
+import { constantTimeEqual, isAllowedRevalidateTag } from '@/lib/security/revalidate';
+import { POST } from './route';
 
 describe('PEP-4 /api/revalidate route handler', () => {
   afterEach(() => {
