@@ -10,6 +10,8 @@ export const MEASURE_OPTIONS = [
   'ctc',
   'distribusi',
   'sumber_pertumbuhan',
+  'indeks_implisit',
+  'laju_implisit',
 ] as const;
 export type MeasureFilter = (typeof MEASURE_OPTIONS)[number];
 

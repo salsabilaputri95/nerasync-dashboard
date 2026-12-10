@@ -51,6 +51,8 @@ const MEASURE_LABELS: Record<MeasureFilter, string> = {
   ctc: 'Pertumbuhan CtC (%)',
   distribusi: 'Distribusi (%)',
   sumber_pertumbuhan: 'Sumber Pertumbuhan (% poin)',
+  indeks_implisit: 'Indeks Implisit (2010 = 100)',
+  laju_implisit: 'Laju Implisit (%)',
 };
 
 export interface DatasetAnalyticsViewProps {
@@ -142,8 +144,15 @@ export function DatasetAnalyticsView({
   };
 
   const isNotFound = query.error instanceof ApiProblemError && query.error.status === 404;
-  const isPercentMeasure = effectiveFilter.measure !== 'nilai';
+  const isPercentMeasure =
+    effectiveFilter.measure !== 'nilai' && effectiveFilter.measure !== 'indeks_implisit';
   const unit = bundle?.dataset.unit ?? 'Miliar Rupiah';
+  const measureUnit =
+    effectiveFilter.measure === 'indeks_implisit'
+      ? 'Indeks (2010 = 100)'
+      : isPercentMeasure
+        ? '%'
+        : unit;
 
   return (
     <div className="space-y-6">
@@ -195,7 +204,20 @@ export function DatasetAnalyticsView({
             </label>
             <Select
               value={effectiveFilter.basis}
-              onValueChange={(val) => void setFilters({ basis: val as PriceBasisFilter })}
+              onValueChange={(val) => {
+                const nextBasis = val as PriceBasisFilter;
+                if (nextBasis === 'IMPLISIT' && effectiveFilter.measure === 'nilai') {
+                  void setFilters({ basis: nextBasis, measure: 'indeks_implisit' });
+                } else if (
+                  nextBasis !== 'IMPLISIT' &&
+                  (effectiveFilter.measure === 'indeks_implisit' ||
+                    effectiveFilter.measure === 'laju_implisit')
+                ) {
+                  void setFilters({ basis: nextBasis, measure: 'nilai' });
+                } else {
+                  void setFilters({ basis: nextBasis });
+                }
+              }}
             >
               <SelectTrigger id="select-basis" aria-label="Pilih basis harga">
                 <SelectValue />
@@ -223,7 +245,16 @@ export function DatasetAnalyticsView({
             </label>
             <Select
               value={effectiveFilter.measure}
-              onValueChange={(val) => void setFilters({ measure: val as MeasureFilter })}
+              onValueChange={(val) => {
+                const nextMeasure = val as MeasureFilter;
+                if (nextMeasure === 'indeks_implisit' || nextMeasure === 'laju_implisit') {
+                  void setFilters({ basis: 'IMPLISIT', measure: nextMeasure });
+                } else if (nextMeasure === 'nilai' && effectiveFilter.basis === 'IMPLISIT') {
+                  void setFilters({ basis: defaultBasis, measure: nextMeasure });
+                } else {
+                  void setFilters({ measure: nextMeasure });
+                }
+              }}
             >
               <SelectTrigger id="select-measure" aria-label="Pilih ukuran indikator">
                 <SelectValue />
@@ -421,11 +452,11 @@ export function DatasetAnalyticsView({
                 title={`Peringkat ${MEASURE_LABELS[effectiveFilter.measure]} (${activePeriod?.label ?? ''})`}
                 description="Diurutkan menurun dari nilai/laju tertinggi ke terendah."
                 items={rankedBars}
-                unitLabel={isPercentMeasure ? '%' : unit}
+                unitLabel={measureUnit}
                 isPercent={isPercentMeasure}
                 highlightedCode={highlightedCode}
                 onHighlightCode={setHighlightedCode}
-                exportFilename={`${slug}-peringkat`}
+                exportFilename={`${slug}-peringkat-${effectiveFilter.measure}`}
               />
             </TabsContent>
 
@@ -440,13 +471,13 @@ export function DatasetAnalyticsView({
 
             <TabsContent value="tabel">
               <HierarchicalDataGrid
-                title={`Tabel Hierarki ${pageTitle}`}
+                title={`Tabel Hierarki ${pageTitle} — ${MEASURE_LABELS[effectiveFilter.measure]}`}
                 description="Klik panah untuk membuka subkategori; kolom pertama sticky saat digulir horizontal."
                 rows={tableRows}
                 periods={availablePeriods}
-                unit={unit}
+                unit={measureUnit}
                 isPercentMeasure={isPercentMeasure}
-                exportFilename={`${slug}-${effectiveFilter.basis.toLowerCase()}`}
+                exportFilename={`${slug}-${effectiveFilter.basis.toLowerCase()}-${effectiveFilter.measure}`}
                 highlightedCode={highlightedCode}
                 onHighlightCode={setHighlightedCode}
               />
