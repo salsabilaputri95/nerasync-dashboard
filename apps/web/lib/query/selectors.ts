@@ -61,6 +61,47 @@ export interface KpiSnapshot {
   figureStatus: FigureStatus;
 }
 
+export interface IndicatorSeriesPoint {
+  period: PeriodOption;
+  value: number;
+  figureStatus: FigureStatus;
+  deltaFromPrev: number | null;
+}
+
+export interface SixIndicatorSummary {
+  period: PeriodOption | null;
+  adhb: { value: number; deltaPercent: number | null; figureStatus: FigureStatus } | null;
+  adhk: { value: number; deltaPercent: number | null; figureStatus: FigureStatus } | null;
+  distribusi: { code: string; name: string; sharePercent: number } | null;
+  yoy: { value: number; figureStatus: FigureStatus } | null;
+  indeksImplisit: { value: number; figureStatus: FigureStatus } | null;
+  lajuImplisit: { value: number; figureStatus: FigureStatus } | null;
+}
+
+export interface SixIndicatorOverview {
+  allPeriods: PeriodOption[];
+  selectedPeriod: PeriodOption | null;
+  entityCode: string;
+  entityLabel: string;
+  isAggregateComputed: boolean;
+  adhbSeries: IndicatorSeriesPoint[];
+  adhkSeries: IndicatorSeriesPoint[];
+  distribusiShare: StackedShareResult;
+  distribusiEntitySeries: IndicatorSeriesPoint[];
+  yoySeries: IndicatorSeriesPoint[];
+  indeksImplisitSeries: IndicatorSeriesPoint[];
+  lajuImplisitSeries: IndicatorSeriesPoint[];
+  periodComparison: {
+    adhb: HorizontalRankDatum[];
+    adhk: HorizontalRankDatum[];
+    distribusi: HorizontalRankDatum[];
+    yoy: HorizontalRankDatum[];
+    indeksImplisit: HorizontalRankDatum[];
+    lajuImplisit: HorizontalRankDatum[];
+  };
+  summary: SixIndicatorSummary;
+}
+
 function isValidNumber(value: number | null | undefined): value is number {
   return value !== null && value !== undefined && Number.isFinite(value);
 }
@@ -621,5 +662,391 @@ export function selectKpiSnapshot(
       ? { code: top.code, name: top.name, sharePercent: Number(top.sharePercent.toFixed(2)) }
       : null,
     figureStatus,
+  };
+}
+
+function attachDelta(
+  rawPoints: { period: PeriodOption; value: number; figureStatus: FigureStatus }[],
+  mode: 'percent' | 'diff',
+): IndicatorSeriesPoint[] {
+  const byKey = new Map<string, number>();
+  for (const pt of rawPoints) {
+    byKey.set(`${pt.period.year}-${pt.period.quarter}`, pt.value);
+  }
+  return rawPoints.map((pt) => {
+    // Hanya hitung perubahan bila periode tahun sebelumnya benar-benar tersedia (Skip Empty Periods)
+    const prevKey = `${pt.period.year - 1}-${pt.period.quarter}`;
+    const prevVal = byKey.get(prevKey);
+    let deltaFromPrev: number | null = null;
+    if (prevVal !== undefined) {
+      if (mode === 'percent' && prevVal !== 0) {
+        deltaFromPrev = Number((((pt.value - prevVal) / Math.abs(prevVal)) * 100).toFixed(2));
+      } else if (mode === 'diff') {
+        deltaFromPrev = Number((pt.value - prevVal).toFixed(2));
+      }
+    }
+    return { ...pt, deltaFromPrev };
+  });
+}
+
+function buildPeriodRankForIndicator(
+  bundle: DataBundleResponse,
+  effectiveRegion: string,
+  totalCode: string,
+  byCode: Map<string, ClassificationItem>,
+  targetPeriod: PeriodOption | null,
+  basis: string,
+  measure: string,
+): HorizontalRankDatum[] {
+  if (!targetPeriod) {
+    return [];
+  }
+  const items: HorizontalRankDatum[] = [];
+  for (const obs of bundle.observations) {
+    if (!isValidNumber(obs.value)) {
+      continue;
+    }
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
+      continue;
+    }
+    if (obs.period_year !== targetPeriod.year || obs.period_quarter !== targetPeriod.quarter) {
+      continue;
+    }
+    if (obs.measure !== measure) {
+      continue;
+    }
+    if (measure === 'nilai' && obs.price_basis !== basis) {
+      continue;
+    }
+    if (obs.classification_code === totalCode) {
+      continue;
+    }
+    const cls = byCode.get(obs.classification_code);
+    if (cls && cls.level !== 1) {
+      continue;
+    }
+    items.push({
+      code: obs.classification_code,
+      name: cls?.short_name ?? cls?.name ?? obs.classification_code,
+      value: obs.value,
+      figureStatus: obs.figure_status,
+    });
+  }
+  return items.sort((a, b) => b.value - a.value);
+}
+
+/**
+ * Selektor komprehensif 6 indikator utama PDRB (ADHB, ADHK, Distribusi, YoY,
+ * Indeks Implisit, dan Laju Implisit) lintas seluruh periode tersedia.
+ * Tidak menyembunyikan data di balik filter periode dan tetap menegakkan Skip Empty Periods.
+ */
+export function selectSixIndicatorOverview(
+  bundle: DataBundleResponse,
+  filter: DatasetFilterState,
+): SixIndicatorOverview {
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
+  const { byCode } = buildClassificationMap(bundle.classifications);
+  const allPeriods = selectAvailablePeriods(bundle.observations, effectiveRegion);
+
+  const selectedPeriod =
+    filter.year !== null
+      ? (allPeriods.find(
+          (p) =>
+            p.year === filter.year && (filter.quarter === null || p.quarter === filter.quarter),
+        ) ?? null)
+      : null;
+
+  const summaryPeriod = selectedPeriod ?? allPeriods[allPeriods.length - 1] ?? null;
+
+  const entityCode = filter.sector || totalCode;
+  const isSpecificEntity = Boolean(filter.sector && filter.sector !== totalCode);
+  const entityMeta = byCode.get(entityCode);
+  const entityLabel = isSpecificEntity
+    ? `${entityMeta?.name ?? entityCode} (${entityCode})`
+    : (entityMeta?.name ?? 'Total PDRB');
+
+  const level1Codes = new Set(
+    bundle.classifications.filter((c) => c.level === 1 && c.code !== totalCode).map((c) => c.code),
+  );
+
+  // Kumpulkan seri langsung untuk entityCode (atau agregasi eksak level-1 bila baris total belum tersedia)
+  const directMap = (basisFilter: string | null, measure: string) => {
+    const out = new Map<string, { value: number; status: FigureStatus }>();
+    for (const obs of bundle.observations) {
+      if (!isValidNumber(obs.value)) {
+        continue;
+      }
+      if (effectiveRegion && obs.region_code !== effectiveRegion) {
+        continue;
+      }
+      if (obs.classification_code !== entityCode || obs.measure !== measure) {
+        continue;
+      }
+      if (basisFilter && obs.price_basis !== basisFilter) {
+        continue;
+      }
+      out.set(`${obs.period_year}-${obs.period_quarter}`, {
+        value: obs.value,
+        status: obs.figure_status,
+      });
+    }
+    return out;
+  };
+
+  const sumLevel1Map = (basisFilter: string, measure: string) => {
+    const out = new Map<string, { value: number; status: FigureStatus }>();
+    for (const obs of bundle.observations) {
+      if (!isValidNumber(obs.value)) {
+        continue;
+      }
+      if (effectiveRegion && obs.region_code !== effectiveRegion) {
+        continue;
+      }
+      if (obs.price_basis !== basisFilter || obs.measure !== measure) {
+        continue;
+      }
+      if (!level1Codes.has(obs.classification_code)) {
+        continue;
+      }
+      const key = `${obs.period_year}-${obs.period_quarter}`;
+      const prev = out.get(key);
+      out.set(key, {
+        value: Number(((prev?.value ?? 0) + obs.value).toFixed(4)),
+        status: prev?.status ?? obs.figure_status,
+      });
+    }
+    return out;
+  };
+
+  let isAggregateComputed = false;
+
+  let adhbMap = directMap('ADHB', 'nilai');
+  if (adhbMap.size === 0 && !isSpecificEntity) {
+    adhbMap = sumLevel1Map('ADHB', 'nilai');
+    if (adhbMap.size > 0) {
+      isAggregateComputed = true;
+    }
+  }
+
+  let adhkMap = directMap('ADHK', 'nilai');
+  if (adhkMap.size === 0 && !isSpecificEntity) {
+    adhkMap = sumLevel1Map('ADHK', 'nilai');
+    if (adhkMap.size > 0) {
+      isAggregateComputed = true;
+    }
+  }
+
+  // Indeks Implisit: ambil langsung bila ada, atau hitung eksak (ADHB / ADHK) * 100
+  let idxMap = directMap('IMPLISIT', 'indeks_implisit');
+  if (idxMap.size === 0) {
+    idxMap = new Map();
+    for (const p of allPeriods) {
+      const k = `${p.year}-${p.quarter}`;
+      const b = adhbMap.get(k);
+      const kVal = adhkMap.get(k);
+      if (b && kVal && kVal.value > 0) {
+        idxMap.set(k, {
+          value: Number(((b.value / kVal.value) * 100).toFixed(2)),
+          status: b.status,
+        });
+      }
+    }
+  }
+
+  // Pertumbuhan YoY: ambil langsung bila ada, atau hitung eksak dari ADHK hanya jika t-1 tersedia
+  let yoyMap = directMap(null, 'yoy');
+  if (yoyMap.size === 0) {
+    yoyMap = new Map();
+    for (const p of allPeriods) {
+      const kCur = `${p.year}-${p.quarter}`;
+      const kPrev = `${p.year - 1}-${p.quarter}`;
+      const cur = adhkMap.get(kCur);
+      const prev = adhkMap.get(kPrev);
+      if (cur && prev && prev.value > 0) {
+        yoyMap.set(kCur, {
+          value: Number((((cur.value - prev.value) / prev.value) * 100).toFixed(2)),
+          status: cur.status,
+        });
+      }
+    }
+  }
+
+  // Laju Implisit: ambil langsung bila ada, atau hitung eksak dari Indeks Implisit hanya jika t-1 tersedia
+  let lajuIdxMap = directMap('IMPLISIT', 'laju_implisit');
+  if (lajuIdxMap.size === 0) {
+    lajuIdxMap = new Map();
+    for (const p of allPeriods) {
+      const kCur = `${p.year}-${p.quarter}`;
+      const kPrev = `${p.year - 1}-${p.quarter}`;
+      const cur = idxMap.get(kCur);
+      const prev = idxMap.get(kPrev);
+      if (cur && prev && prev.value > 0) {
+        lajuIdxMap.set(kCur, {
+          value: Number((((cur.value - prev.value) / prev.value) * 100).toFixed(2)),
+          status: cur.status,
+        });
+      }
+    }
+  }
+
+  const distDirectMap = directMap(null, 'distribusi');
+
+  const toOrdered = (map: Map<string, { value: number; status: FigureStatus }>) =>
+    allPeriods
+      .map((p) => {
+        const hit = map.get(`${p.year}-${p.quarter}`);
+        return hit ? { period: p, value: hit.value, figureStatus: hit.status } : null;
+      })
+      .filter((x): x is { period: PeriodOption; value: number; figureStatus: FigureStatus } =>
+        Boolean(x),
+      );
+
+  const adhbSeries = attachDelta(toOrdered(adhbMap), 'percent');
+  const adhkSeries = attachDelta(toOrdered(adhkMap), 'percent');
+  const distribusiEntitySeries = attachDelta(toOrdered(distDirectMap), 'diff');
+  const yoySeries = attachDelta(toOrdered(yoyMap), 'diff');
+  const indeksImplisitSeries = attachDelta(toOrdered(idxMap), 'percent');
+  const lajuImplisitSeries = attachDelta(toOrdered(lajuIdxMap), 'diff');
+
+  const distribusiShare = selectStackedShareData(bundle, { ...filter, basis: 'ADHB' }, 7);
+
+  // Perbandingan antar-wilayah/sektor saat pengguna memilih periode spesifik
+  const comparisonTarget = selectedPeriod ?? summaryPeriod;
+  const periodComparison = {
+    adhb: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'ADHB',
+      'nilai',
+    ),
+    adhk: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'ADHK',
+      'nilai',
+    ),
+    distribusi: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'ADHB',
+      'distribusi',
+    ),
+    yoy: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'ADHK',
+      'yoy',
+    ),
+    indeksImplisit: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'IMPLISIT',
+      'indeks_implisit',
+    ),
+    lajuImplisit: buildPeriodRankForIndicator(
+      bundle,
+      effectiveRegion,
+      totalCode,
+      byCode,
+      comparisonTarget,
+      'IMPLISIT',
+      'laju_implisit',
+    ),
+  };
+
+  // Ringkasan angka utama pada periode aktif/terbaru
+  const findAt = (series: IndicatorSeriesPoint[], p: PeriodOption | null) =>
+    p
+      ? (series.find((pt) => pt.period.year === p.year && pt.period.quarter === p.quarter) ?? null)
+      : null;
+
+  const adhbAt = findAt(adhbSeries, summaryPeriod);
+  const adhkAt = findAt(adhkSeries, summaryPeriod);
+  const yoyAt = findAt(yoySeries, summaryPeriod);
+  const idxAt = findAt(indeksImplisitSeries, summaryPeriod);
+  const lajuIdxAt = findAt(lajuImplisitSeries, summaryPeriod);
+  const distEntityAt = findAt(distribusiEntitySeries, summaryPeriod);
+
+  let distribusiSummary: SixIndicatorSummary['distribusi'] = null;
+  if (isSpecificEntity && distEntityAt) {
+    distribusiSummary = {
+      code: entityCode,
+      name: entityMeta?.short_name ?? entityMeta?.name ?? entityCode,
+      sharePercent: Number(distEntityAt.value.toFixed(2)),
+    };
+  } else if (periodComparison.distribusi[0]) {
+    distribusiSummary = {
+      code: periodComparison.distribusi[0].code,
+      name: periodComparison.distribusi[0].name,
+      sharePercent: Number(periodComparison.distribusi[0].value.toFixed(2)),
+    };
+  } else if (summaryPeriod) {
+    const treemap = selectTreemapNodes(
+      bundle,
+      { ...filter, basis: 'ADHB', parent: '' },
+      summaryPeriod,
+    );
+    if (treemap[0]) {
+      distribusiSummary = {
+        code: treemap[0].code,
+        name: treemap[0].name,
+        sharePercent: Number(treemap[0].sharePercent.toFixed(2)),
+      };
+    }
+  }
+
+  return {
+    allPeriods,
+    selectedPeriod,
+    entityCode,
+    entityLabel,
+    isAggregateComputed,
+    adhbSeries,
+    adhkSeries,
+    distribusiShare,
+    distribusiEntitySeries,
+    yoySeries,
+    indeksImplisitSeries,
+    lajuImplisitSeries,
+    periodComparison,
+    summary: {
+      period: summaryPeriod,
+      adhb: adhbAt
+        ? {
+            value: adhbAt.value,
+            deltaPercent: adhbAt.deltaFromPrev,
+            figureStatus: adhbAt.figureStatus,
+          }
+        : null,
+      adhk: adhkAt
+        ? {
+            value: adhkAt.value,
+            deltaPercent: adhkAt.deltaFromPrev,
+            figureStatus: adhkAt.figureStatus,
+          }
+        : null,
+      distribusi: distribusiSummary,
+      yoy: yoyAt ? { value: yoyAt.value, figureStatus: yoyAt.figureStatus } : null,
+      indeksImplisit: idxAt ? { value: idxAt.value, figureStatus: idxAt.figureStatus } : null,
+      lajuImplisit: lajuIdxAt
+        ? { value: lajuIdxAt.value, figureStatus: lajuIdxAt.figureStatus }
+        : null,
+    },
   };
 }

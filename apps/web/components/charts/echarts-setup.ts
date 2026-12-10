@@ -3,6 +3,7 @@ import {
   GraphicComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   TitleComponent,
   TooltipComponent,
 } from 'echarts/components';
@@ -92,6 +93,7 @@ export function ensureEChartsRegistered(): typeof echarts {
       GridComponent,
       TooltipComponent,
       LegendComponent,
+      MarkLineComponent,
       TitleComponent,
       GraphicComponent,
       CanvasRenderer,

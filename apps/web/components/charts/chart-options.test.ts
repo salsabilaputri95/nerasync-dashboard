@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildComboBarLineOption,
+  buildDivergingInflationBarOption,
+  buildEntityShareLineOption,
+  buildGrowthLineOption,
   buildHorizontalRankOption,
+  buildIndexAreaLineOption,
   buildStackedShareOption,
   buildTreemapOption,
+  buildValueTrendOption,
   buildWaterfallOption,
 } from './chart-options';
 import {
@@ -113,5 +118,76 @@ describe('Modular ECharts 5 option builders (Okabe-Ito, Light/Dark, Reduced Moti
     expect(wm[0]?.style.text).toBe('BPS Provinsi Sulawesi Selatan');
     const wmAuto = buildExportWatermarkGraphic('SINERGI', 'dark');
     expect(wmAuto[0]?.style.text).toBe('Sumber: BPS — SINERGI');
+  });
+
+  it('builds distinct visual options for ADHB, ADHK, YoY Growth (0% line), Implicit Index (100 line), Implicit Inflation, and Entity Share', () => {
+    const samplePts = [
+      {
+        period: { year: 2024, quarter: 0, label: '2024' },
+        value: 150.2,
+        figureStatus: 'tetap' as const,
+        deltaFromPrev: null,
+      },
+      {
+        period: { year: 2025, quarter: 0, label: '2025' },
+        value: 158.5,
+        figureStatus: 'sementara' as const,
+        deltaFromPrev: 5.53,
+      },
+    ];
+
+    const adhbOpt = buildValueTrendOption(samplePts, {
+      theme: 'light',
+      reducedMotion: false,
+      seriesName: 'PDRB ADHB',
+      unit: 'Miliar Rupiah',
+      variant: 'adhb',
+    });
+    expect((adhbOpt.series as unknown[]).length).toBe(1);
+
+    const adhkOpt = buildValueTrendOption(samplePts, {
+      theme: 'light',
+      reducedMotion: false,
+      seriesName: 'PDRB ADHK 2010',
+      unit: 'Miliar Rupiah',
+      variant: 'adhk',
+    });
+    expect((adhkOpt.series as unknown[]).length).toBe(2);
+
+    const growthOpt = buildGrowthLineOption(
+      [
+        { ...samplePts[0]!, value: 5.1 },
+        { ...samplePts[1]!, value: -0.6 },
+      ],
+      { theme: 'light', reducedMotion: true, seriesName: 'Pertumbuhan YoY' },
+    );
+    const growthSeries = growthOpt.series as { markLine?: { data?: { yAxis?: number }[] } }[];
+    expect(growthSeries[0]?.markLine?.data?.[0]?.yAxis).toBe(0);
+
+    const idxOpt = buildIndexAreaLineOption(samplePts, {
+      theme: 'dark',
+      reducedMotion: false,
+      seriesName: 'Indeks Implisit',
+      baseYear: 2010,
+    });
+    const idxSeries = idxOpt.series as { markLine?: { data?: { yAxis?: number }[] } }[];
+    expect(idxSeries[0]?.markLine?.data?.[0]?.yAxis).toBe(100);
+
+    const lajuOpt = buildDivergingInflationBarOption(
+      [
+        { ...samplePts[0]!, value: 2.8 },
+        { ...samplePts[1]!, value: -0.4 },
+      ],
+      { theme: 'light', reducedMotion: false, seriesName: 'Laju Implisit' },
+    );
+    const lajuSeries = lajuOpt.series as { markLine?: { data?: { yAxis?: number }[] } }[];
+    expect(lajuSeries[0]?.markLine?.data?.[0]?.yAxis).toBe(0);
+
+    const shareOpt = buildEntityShareLineOption([{ ...samplePts[0]!, value: 37.13 }], {
+      theme: 'light',
+      reducedMotion: false,
+      seriesName: 'Porsi Makassar',
+    });
+    expect((shareOpt.yAxis as { min?: number }).min).toBe(0);
   });
 });
