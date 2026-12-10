@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
+import { ApiProblemError } from '@/lib/api/client';
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -15,7 +16,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
           queries: {
             staleTime: 60_000,
             gcTime: 15 * 60_000,
-            retry: 1,
+            retry: (failureCount, error) => {
+              if (error instanceof ApiProblemError && error.status === 404) {
+                return false;
+              }
+              return failureCount < 1;
+            },
             refetchOnWindowFocus: false,
           },
         },

@@ -2,6 +2,7 @@ import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { clearPublicReaderCache } from '@/lib/db/public-reader';
 import { constantTimeEqual, isAllowedRevalidateTag } from '@/lib/security/revalidate';
 
 const revalidateBodySchema = z.object({
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
     );
   }
 
+  clearPublicReaderCache();
   for (const tag of parsed.data.tags) {
     revalidateTag(tag);
   }

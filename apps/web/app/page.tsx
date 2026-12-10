@@ -45,10 +45,8 @@ export default async function HomePage() {
   const appEnv = process.env.APP_ENV ?? process.env.NODE_ENV ?? 'development';
   const dbUrl = (process.env.DATABASE_URL_PUBLIC ?? '').trim();
   const configured = dbUrl.length > 0;
-  const [reachable, datasets] = await Promise.all([
-    configured ? pingNeonDatabase(dbUrl) : Promise.resolve(false),
-    queryPublicDatasetsFromNeon(),
-  ]);
+  const datasets = await queryPublicDatasetsFromNeon();
+  const reachable = datasets.length > 0 ? true : configured ? await pingNeonDatabase(dbUrl) : false;
   const readiness = evaluateDbReadiness(appEnv, configured, reachable);
   const latestRelease = datasets[0]?.release_period ?? null;
 

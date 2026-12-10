@@ -6,6 +6,7 @@ const PUBLIC_ROUTES = [
   '/pdrb-lapangan-usaha',
   '/pdrb-pengeluaran',
   '/data',
+  '/data/pdrb-kabkota-sulsel',
   '/glosarium',
   '/metodologi',
   '/cari',
@@ -16,8 +17,10 @@ test.describe('SINERGI Public Portal E2E, Responsive, Security & WCAG 2.1 AA', (
     test(`route ${route} renders 200 without horizontal overflow and 0 Serious/Critical axe-core violations`, async ({
       page,
     }) => {
-      const response = await page.goto(route, { waitUntil: 'networkidle' });
+      const response = await page.goto(route, { waitUntil: 'load' });
       expect(response?.status()).toBe(200);
+      await expect(page.locator('main#main-content')).toBeVisible();
+      await expect(page.locator('main#main-content h1').first()).toBeVisible();
 
       // Verifikasi hardening security headers pada respons HTML
       const headers = response?.headers() ?? {};
@@ -54,7 +57,8 @@ test.describe('SINERGI Public Portal E2E, Responsive, Security & WCAG 2.1 AA', (
   test('keyboard skip-link, Light/Dark theme toggle, and glossary search work cleanly', async ({
     page,
   }) => {
-    await page.goto('/glosarium', { waitUntil: 'networkidle' });
+    await page.goto('/glosarium', { waitUntil: 'load' });
+    await expect(page.locator('main#main-content')).toBeVisible();
 
     // Skip-link menjadi fokus pertama via keyboard Tab
     await page.keyboard.press('Tab');
