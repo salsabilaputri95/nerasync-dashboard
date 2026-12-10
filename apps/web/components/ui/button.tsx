@@ -46,26 +46,34 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   },
   ref,
 ) {
-  const Comp = asChild ? Slot : 'button';
   const isDisabled = Boolean(disabled || loading);
+  const classes = cn(
+    'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-[var(--ui-dur-fast)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[var(--ui-disabled-bg)] disabled:text-[var(--ui-disabled-text)] disabled:opacity-55',
+    variantClasses[variant],
+    sizeClasses[size],
+    className,
+  );
+
+  if (asChild) {
+    return (
+      <Slot ref={ref} aria-disabled={isDisabled || undefined} className={classes} {...props}>
+        {children}
+      </Slot>
+    );
+  }
 
   return (
-    <Comp
+    <button
       ref={ref}
-      type={asChild ? undefined : type}
-      disabled={asChild ? undefined : isDisabled}
+      type={type}
+      disabled={isDisabled}
       aria-disabled={isDisabled || undefined}
       aria-busy={loading || undefined}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-[var(--ui-dur-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus-ring)] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[var(--ui-disabled-bg)] disabled:text-[var(--ui-disabled-text)] disabled:opacity-55',
-        variantClasses[variant],
-        sizeClasses[size],
-        className,
-      )}
+      className={classes}
       {...props}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
       {children}
-    </Comp>
+    </button>
   );
 });

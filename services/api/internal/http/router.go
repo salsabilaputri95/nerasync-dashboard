@@ -83,6 +83,7 @@ func NewRouterWithDeps(deps RouterDeps) http.Handler {
 
 	r.Use(middleware.RequestID)
 	r.Use(injectRequestIDHeader)
+	r.Use(securityHeadersMiddleware)
 	// Baca IP klien dari hop proxy tepercaya terdekat (bukan middleware.RealIP yang rentan spoofing XFF).
 	r.Use(middleware.ClientIPFromXFFTrustedProxies(1))
 	r.Use(middleware.Recoverer)
@@ -201,6 +202,18 @@ func injectRequestIDHeader(next http.Handler) http.Handler {
 		if reqID := middleware.GetReqID(r.Context()); reqID != "" {
 			w.Header().Set("X-Request-Id", reqID)
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Resource-Policy", "same-site")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }
