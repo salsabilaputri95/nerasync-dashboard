@@ -32,11 +32,13 @@ import { cn } from '@/lib/utils/cn';
 
 const DESKTOP_NAV = [
   { href: '/', label: 'Beranda' },
-  { href: '/bidang/ekonomi-pdrb', label: 'Ekonomi & PDRB' },
-  { href: '/bidang/kemiskinan-naker', label: 'Kemiskinan & Naker' },
-  { href: '/bidang/pendidikan-kesehatan', label: 'Pendidikan & Kes.' },
-  { href: '/bidang/kependudukan-gender', label: 'Penduduk & IPG' },
-  { href: '/data', label: 'Penjelajah Data' },
+  { href: '/bidang/ekonomi-pdrb', label: 'Ekonomi' },
+  { href: '/bidang/kemiskinan-naker', label: 'Kemiskinan' },
+  { href: '/bidang/pendidikan-kesehatan', label: 'Pendidikan' },
+  { href: '/bidang/kependudukan-gender', label: 'Penduduk' },
+  { href: '/bidang/pertanian-pangan', label: 'Pertanian' },
+  { href: '/bidang/infrastruktur-polkam', label: 'Infra & Polkam' },
+  { href: '/data', label: 'Data' },
   { href: '/glosarium', label: 'Glosarium' },
 ] as const;
 
@@ -52,10 +54,10 @@ const DRAWER_DOMAINS = [
   { href: '/bidang/kemiskinan-naker', label: 'Kemiskinan & Ketenagakerjaan', icon: Wallet },
   { href: '/bidang/pendidikan-kesehatan', label: 'Pendidikan & Kesehatan', icon: GraduationCap },
   { href: '/bidang/kependudukan-gender', label: 'Kependudukan & Gender', icon: Users },
-  { href: '/bidang/pertanian-pangan', label: 'Pertanian & Pangan (Gel. 2)', icon: Sprout },
+  { href: '/bidang/pertanian-pangan', label: 'Pertanian & Pangan', icon: Sprout },
   {
     href: '/bidang/infrastruktur-polkam',
-    label: 'Infrastruktur & Polkam (Gel. 2)',
+    label: 'Infrastruktur, Politik & Keamanan',
     icon: Building2,
   },
 ] as const;

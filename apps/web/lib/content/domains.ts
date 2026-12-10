@@ -65,7 +65,7 @@ export const DOMAIN_CATEGORIES: readonly DomainCategoryMeta[] = [
     label: 'Pertanian & Pangan',
     shortLabel: 'Pertanian',
     description:
-      'Luas panen & produksi padi (ton GKG), produksi beras, fase tanaman KSA, serta komoditas hortikultura Sulawesi Selatan (Gelombang 2).',
+      'Luas panen & produksi padi (ton GKG), produksi beras, fase tanaman KSA, serta produksi 42 komoditas hortikultura Sulawesi Selatan.',
     wave: 2,
     sourceTabs: ['LUAS PANEN DAN PRODUKSI PADI', 'HOLTIKULTURA'],
   },
@@ -74,7 +74,7 @@ export const DOMAIN_CATEGORIES: readonly DomainCategoryMeta[] = [
     label: 'Infrastruktur, Politik & Keamanan',
     shortLabel: 'Infra & Polkam',
     description:
-      'Kapasitas & pelanggan perusahaan air bersih, DPRD, Perda, Ormas, fasilitas kepolisian, dan indikator kriminalitas (Gelombang 2).',
+      'Kapasitas, volume & pelanggan perusahaan air bersih (PDAM), DPRD, Perda, Ormas, fasilitas kepolisian, dan indikator kriminalitas.',
     wave: 2,
     sourceTabs: ['Air', 'Politik Keamanan'],
   },
