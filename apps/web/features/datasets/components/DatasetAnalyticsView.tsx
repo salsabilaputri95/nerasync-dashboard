@@ -35,6 +35,7 @@ import {
 import { ApiProblemError } from '@/lib/api/client';
 import { buildHierarchicalTableRows } from '@/lib/export/csv';
 import { formatCompactIdr, formatGrowthPercent, formatStatNumber } from '@/lib/format/number';
+import { resolveEffectiveRegion } from '@/lib/query/selectors';
 import {
   DEFAULT_DATASET_FILTER,
   MEASURE_OPTIONS,
@@ -96,7 +97,7 @@ export function DatasetAnalyticsView({
       return [];
     }
     return buildHierarchicalTableRows(bundle, availablePeriods, {
-      region: effectiveFilter.region,
+      region: resolveEffectiveRegion(bundle, effectiveFilter.region),
       basis: effectiveFilter.basis,
       measure: effectiveFilter.measure,
       q: effectiveFilter.q,

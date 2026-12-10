@@ -9,6 +9,7 @@ import { fetchDatasetBundleWithFallback } from '@/lib/query/bundle-fetcher';
 import { datasetFilterParsers, type DatasetFilterState } from '@/lib/query/filter-parsers';
 import {
   resolveActivePeriod,
+  resolveEffectiveRegion,
   selectAvailablePeriods,
   selectComboSeries,
   selectHorizontalRankItems,
@@ -62,7 +63,8 @@ export function useDatasetSelectors(
     if (!bundle) {
       return [];
     }
-    return selectAvailablePeriods(bundle.observations, filter.region);
+    const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+    return selectAvailablePeriods(bundle.observations, effectiveRegion);
   }, [bundle, filter.region]);
 
   const activePeriod = useMemo(

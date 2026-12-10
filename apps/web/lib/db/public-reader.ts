@@ -60,20 +60,21 @@ export async function queryPublicDatasetsFromNeon(): Promise<DatasetSummary[]> {
   try {
     const rows = (await sql`
       SELECT
-        slug,
-        title,
-        description,
-        classification_scheme,
-        unit,
-        base_year,
-        version_id,
-        version_no,
-        release_period,
-        release_note,
-        publish_at,
-        checksum
-      FROM v_active_versions
-      ORDER BY slug ASC
+        d.slug,
+        d.title,
+        d.description,
+        d.classification_scheme,
+        d.unit,
+        d.base_year,
+        av.version_id,
+        av.version_no,
+        av.release_period,
+        av.release_note,
+        av.publish_at,
+        av.checksum
+      FROM v_active_versions av
+      JOIN datasets d ON d.id = av.dataset_id
+      ORDER BY d.sort_order ASC, d.slug ASC
     `) as ActiveVersionRow[];
     return rows.map(mapDatasetRow);
   } catch {
@@ -92,20 +93,21 @@ export async function queryPublicDatasetBundleFromNeon(
   try {
     const dsRows = (await sql`
       SELECT
-        slug,
-        title,
-        description,
-        classification_scheme,
-        unit,
-        base_year,
-        version_id,
-        version_no,
-        release_period,
-        release_note,
-        publish_at,
-        checksum
-      FROM v_active_versions
-      WHERE slug = ${slug}
+        d.slug,
+        d.title,
+        d.description,
+        d.classification_scheme,
+        d.unit,
+        d.base_year,
+        av.version_id,
+        av.version_no,
+        av.release_period,
+        av.release_note,
+        av.publish_at,
+        av.checksum
+      FROM v_active_versions av
+      JOIN datasets d ON d.id = av.dataset_id
+      WHERE d.slug = ${slug}
       LIMIT 1
     `) as ActiveVersionRow[];
 
@@ -141,7 +143,7 @@ export async function queryPublicDatasetBundleFromNeon(
           figure_status,
           is_derived
         FROM v_public_observations
-        WHERE dataset_slug = ${slug}
+        WHERE slug = ${slug}
           AND value IS NOT NULL
         ORDER BY period_year ASC, period_quarter ASC, classification_code ASC
       `,
