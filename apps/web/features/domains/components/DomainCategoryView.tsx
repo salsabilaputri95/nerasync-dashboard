@@ -249,8 +249,10 @@ export function DomainCategoryView({ category }: DomainCategoryViewProps) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <Badge variant={meta.wave === 1 ? 'info' : 'neutral'}>
-                {meta.wave === 1 ? 'Bidang Aktif · Gelombang 1' : 'Terjadwal · Gelombang 2'}
+              <Badge variant={categoryDatasets.length > 0 ? 'info' : 'neutral'}>
+                {categoryDatasets.length > 0
+                  ? 'Bidang Aktif · Data Resmi BPS'
+                  : 'Terjadwal · Gelombang Berikutnya'}
               </Badge>
               {!isLoading && (
                 <Badge variant="success">{categoryDatasets.length} Indikator Tersedia</Badge>

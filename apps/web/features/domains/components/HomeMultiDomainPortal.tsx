@@ -79,13 +79,15 @@ export function HomeMultiDomainPortal() {
     };
   }, [datasets]);
 
-  // 4 indikator flagship lintas bidang aktif untuk MacroSummaryStrip
+  // 6 indikator flagship lintas seluruh bidang aktif untuk MacroSummaryStrip
   const macroStripItems = useMemo(() => {
     const preferredOrder: DomainCategorySlug[] = [
       'ekonomi-pdrb',
       'kemiskinan-naker',
       'pendidikan-kesehatan',
       'kependudukan-gender',
+      'pertanian-pangan',
+      'infrastruktur-polkam',
     ];
     const picked: DatasetSummary[] = [];
     for (const slug of preferredOrder) {
@@ -99,11 +101,28 @@ export function HomeMultiDomainPortal() {
     return picked;
   }, [datasets]);
 
-  // Indikator sorotan utama lintas bidang (maks 8 kartu dengan mini sparkline)
+  // Indikator sorotan utama yang terdistribusi merata lintas seluruh 6 bidang (maks 8 kartu)
   const featuredCards = useMemo(() => {
-    const featured = datasets.filter((d) => d.is_featured);
-    if (featured.length > 0) {
-      return featured.slice(0, 8);
+    const byCat = new Map<string, DatasetSummary[]>();
+    for (const d of datasets) {
+      if (!d.is_featured) continue;
+      const cat = d.category ?? 'ekonomi-pdrb';
+      const arr = byCat.get(cat) ?? [];
+      arr.push(d);
+      byCat.set(cat, arr);
+    }
+    const balanced: DatasetSummary[] = [];
+    for (let round = 0; round < 3 && balanced.length < 8; round++) {
+      for (const cat of DOMAIN_CATEGORIES) {
+        const list = byCat.get(cat.slug);
+        const item = list?.[round];
+        if (item && balanced.length < 8) {
+          balanced.push(item);
+        }
+      }
+    }
+    if (balanced.length > 0) {
+      return balanced;
     }
     return datasets.slice(0, 8);
   }, [datasets]);
@@ -140,10 +159,11 @@ export function HomeMultiDomainPortal() {
                 SINERGI — Indikator Makro &amp; Sektoral BPS
               </h1>
               <p className="mt-2.5 max-w-[68ch] text-sm leading-relaxed text-text-secondary md:text-base">
-                Eksplorasi langsung seluruh indikator strategis Provinsi Sulawesi Selatan — mulai
-                dari <strong>6 indikator utama PDRB</strong>, Kemiskinan, Ketenagakerjaan,
-                Pendidikan, Kesehatan, hingga Kependudukan &amp; Gender — langsung dari publikasi
-                resmi Tim Neraca Wilayah BPS.
+                Eksplorasi langsung seluruh indikator strategis Provinsi Sulawesi Selatan lintas{' '}
+                <strong>6 bidang tematik</strong> — 6 indikator utama PDRB, Kemiskinan &amp;
+                Ketenagakerjaan, Pendidikan &amp; Kesehatan, Kependudukan &amp; Gender, Pertanian
+                &amp; Pangan, hingga Infrastruktur, Politik &amp; Keamanan — langsung dari publikasi
+                resmi BPS.
               </p>
 
               {/* Pencarian Instan Lintas Bidang */}

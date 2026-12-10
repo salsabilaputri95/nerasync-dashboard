@@ -68,8 +68,12 @@ export function MacroSummaryStrip({
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {items.slice(0, 4).map((ds) => {
+      <div
+        className={`grid gap-3 sm:grid-cols-2 ${
+          items.length > 4 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'
+        }`}
+      >
+        {items.slice(0, 6).map((ds) => {
           const spark = ds.sparkline_summary;
           const series = Array.isArray(spark?.series) ? spark.series : [];
           const val = formatIndicatorHeadline(spark?.latest_value, ds.indicator_type, ds.unit);

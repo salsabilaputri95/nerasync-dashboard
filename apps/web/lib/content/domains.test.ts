@@ -24,6 +24,15 @@ describe('Multi-domain taxonomy & formatting', () => {
     expect(formatIndicatorHeadline(705200, 'multi_pdrb', 'Miliar Rupiah')).toContain('Rp');
     expect(formatIndicatorHeadline(94.12, 'index', 'Indeks')).toBe('94,12');
     expect(formatIndicatorHeadline(9436000, 'count', 'Jiwa')).toBe('9.436.000');
+    expect(formatIndicatorHeadline(5466592, 'count', 'Ton GKG')).toBe('5.466.592');
+    expect(formatIndicatorHeadline(128450, 'count', 'Pelanggan')).toBe('128.450');
+    expect(formatIndicatorHeadline(4520.5, 'nominal', 'Juta Rupiah')).toBe('4.520,50');
+  });
+
+  it('marks all 6 domain descriptions ready without stale Gelombang 2 pending labels', () => {
+    for (const cat of DOMAIN_CATEGORIES) {
+      expect(cat.description).not.toContain('(Gelombang 2)');
+    }
   });
 
   it('returns distinct badge and chart kind metadata per indicator type', () => {
