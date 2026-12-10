@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useQueryStates } from 'nuqs';
 import { useMemo } from 'react';
 
-import { fetchPublicSummary, type DataBundleResponse } from '@/lib/api/client';
+import { fetchPublicDatasets, fetchPublicSummary, type DataBundleResponse } from '@/lib/api/client';
 import { fetchDatasetBundleWithFallback } from '@/lib/query/bundle-fetcher';
 import { datasetFilterParsers, type DatasetFilterState } from '@/lib/query/filter-parsers';
 import {
@@ -24,6 +24,15 @@ export function useDatasetFilters() {
   return useQueryStates(datasetFilterParsers, {
     history: 'replace',
     shallow: true,
+  });
+}
+
+/** Hook TanStack Query v5 untuk mengambil daftar dataset publik aktif (Edge cacheable). */
+export function usePublicDatasetsQuery() {
+  return useQuery({
+    queryKey: ['public', 'datasets'],
+    queryFn: ({ signal }) => fetchPublicDatasets(undefined, signal),
+    staleTime: 5 * 60_000,
   });
 }
 

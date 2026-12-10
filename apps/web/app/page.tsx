@@ -1,14 +1,10 @@
 import { ArrowRight, BarChart3, BookOpen, Database, FileText, PieChart } from 'lucide-react';
 import Link from 'next/link';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyStatePanel } from '@/components/ui/state-panels';
-import { queryPublicDatasetsFromNeon } from '@/lib/db/public-reader';
-import { evaluateDbReadiness, pingNeonDatabase } from '@/lib/db/readiness';
-
-export const dynamic = 'force-dynamic';
+import { Card } from '@/components/ui/card';
+import { ActiveDatasetsCatalog } from '@/features/datasets/components/ActiveDatasetsCatalog';
+import { HomeReleaseBadge } from '@/features/datasets/components/HomeReleaseBadge';
 
 const EXPLORE_CARDS = [
   {
@@ -41,33 +37,16 @@ const EXPLORE_CARDS = [
   },
 ] as const;
 
-export default async function HomePage() {
-  const appEnv = process.env.APP_ENV ?? process.env.NODE_ENV ?? 'development';
-  const dbUrl = (process.env.DATABASE_URL_PUBLIC ?? '').trim();
-  const configured = dbUrl.length > 0;
-  const datasets = await queryPublicDatasetsFromNeon();
-  const reachable = datasets.length > 0 ? true : configured ? await pingNeonDatabase(dbUrl) : false;
-  const readiness = evaluateDbReadiness(appEnv, configured, reachable);
-  const latestRelease = datasets[0]?.release_period ?? null;
-
+export default function HomePage() {
   return (
     <main
       id="main-content"
       className="mx-auto max-w-[1280px] space-y-10 px-4 py-8 md:px-6 md:py-10 lg:px-8"
     >
-      {/* Hero Ringkasan Makro */}
+      {/* Hero Ringkasan Makro (Static Edge Shell untuk LCP instan & 0 ms CPU Worker) */}
       <section className="rounded-lg border border-border bg-surface p-6 shadow-sm md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info">
-              {latestRelease ? `Rilis Aktif · ${latestRelease}` : 'Portal Publik Zero-Login'}
-            </Badge>
-            <Badge variant={readiness.database === 'connected' ? 'success' : 'warning'}>
-              {readiness.database === 'connected'
-                ? '▲ Basis Data Publik Terhubung'
-                : '* Menunggu Koneksi / Rilis Perdana'}
-            </Badge>
-          </div>
+          <HomeReleaseBadge />
           <Link
             href="/metodologi"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
@@ -167,39 +146,7 @@ export default async function HomePage() {
           </Link>
         </div>
 
-        {datasets.length === 0 ? (
-          <EmptyStatePanel
-            title="Belum ada dataset publik yang ditayangkan"
-            description="Infrastruktur portal publik telah aktif dan siap menerima publikasi perdana dari Tim Neraca melalui menu SINERGI di Google Sheets. Sistem tidak pernah menampilkan angka simulasi palsu."
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {datasets.map((ds) => (
-              <Card key={ds.slug} className="flex flex-col justify-between">
-                <CardHeader>
-                  <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <Badge variant="info">{ds.classification_scheme}</Badge>
-                    {ds.release_period && <Badge variant="neutral">{ds.release_period}</Badge>}
-                  </div>
-                  <CardTitle>{ds.title}</CardTitle>
-                  {ds.description && <CardDescription>{ds.description}</CardDescription>}
-                </CardHeader>
-                <CardContent className="flex items-center justify-between gap-2 pt-0">
-                  <span className="text-xs tabular-nums text-text-muted">
-                    Versi #{ds.version_no} · {ds.unit}
-                  </span>
-                  <Link
-                    href={`/data/${ds.slug}`}
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-                  >
-                    Detail
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+        <ActiveDatasetsCatalog variant="home" />
       </section>
     </main>
   );
