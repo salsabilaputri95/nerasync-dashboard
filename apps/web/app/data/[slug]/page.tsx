@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SkeletonCard } from '@/components/ui/state-panels';
 import { DatasetAnalyticsView } from '@/features/datasets/components/DatasetAnalyticsView';
+import { SingleIndicatorAnalyticsView } from '@/features/domains/components/SingleIndicatorAnalyticsView';
+import { getDomainCategory, getIndicatorTypeMeta } from '@/lib/content/domains';
 import { queryPublicDatasetBundleFromNeon } from '@/lib/db/public-reader';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +23,14 @@ export default async function DatasetDetailPage({ params }: { params: Promise<{ 
   }
 
   const { dataset, available_periods } = bundle;
+  const domainMeta = dataset.category ? getDomainCategory(dataset.category) : undefined;
+  const typeMeta = getIndicatorTypeMeta(dataset.indicator_type);
+  const isMultiPdrb =
+    dataset.indicator_type === 'multi_pdrb' ||
+    dataset.slug === 'pdrb-kabkota-sulsel' ||
+    dataset.classification_scheme === 'PDRB_LU' ||
+    dataset.classification_scheme === 'PDRB_PENG';
+
   const publishedDate = new Date(dataset.publish_at).toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
@@ -38,17 +48,33 @@ export default async function DatasetDetailPage({ params }: { params: Promise<{ 
           Beranda
         </Link>
         <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        <Link href="/data" className="hover:text-primary hover:underline">
-          Penjelajah Data
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        {domainMeta ? (
+          <>
+            <Link
+              href={`/bidang/${domainMeta.slug}`}
+              className="hover:text-primary hover:underline"
+            >
+              {domainMeta.label}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </>
+        ) : (
+          <>
+            <Link href="/data" className="hover:text-primary hover:underline">
+              Penjelajah Data
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </>
+        )}
         <span className="font-semibold text-text-primary">{dataset.title}</span>
       </nav>
 
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info">{dataset.classification_scheme}</Badge>
+            {domainMeta && <Badge variant="info">{domainMeta.label}</Badge>}
+            <Badge variant={typeMeta.badgeVariant}>{typeMeta.badgeLabel}</Badge>
+            {dataset.source_tab && <Badge variant="neutral">Tab: {dataset.source_tab}</Badge>}
             <Badge variant="neutral">Versi #{dataset.version_no}</Badge>
             <Badge variant="success">Dipublikasikan {publishedDate}</Badge>
           </div>
@@ -76,11 +102,15 @@ export default async function DatasetDetailPage({ params }: { params: Promise<{ 
       </Card>
 
       <Suspense fallback={<SkeletonCard className="h-[420px]" />}>
-        <DatasetAnalyticsView
-          slug={dataset.slug}
-          pageTitle={dataset.title}
-          pageSubtitle={dataset.description ?? 'Eksplorasi interaktif dataset publik SINERGI.'}
-        />
+        {isMultiPdrb ? (
+          <DatasetAnalyticsView
+            slug={dataset.slug}
+            pageTitle={dataset.title}
+            pageSubtitle={dataset.description ?? 'Eksplorasi interaktif dataset publik SINERGI.'}
+          />
+        ) : (
+          <SingleIndicatorAnalyticsView bundle={bundle} />
+        )}
       </Suspense>
     </main>
   );

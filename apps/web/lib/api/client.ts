@@ -1,11 +1,43 @@
 import createClient from 'openapi-fetch';
 
+import type { DomainCategorySlug, IndicatorVisualType } from '@/lib/content/domains';
 import type { components, paths } from './schema';
 
-export type DatasetSummary = components['schemas']['DatasetSummary'];
+export interface SparklinePoint {
+  year: number;
+  value: number;
+}
+
+export interface SparklineSummary {
+  latest_year?: number;
+  latest_value?: number;
+  prev_year?: number;
+  prev_value?: number;
+  delta?: number;
+  delta_percent?: number;
+  min_year?: number;
+  max_year?: number;
+  year_count?: number;
+  entity_count?: number;
+  series?: SparklinePoint[];
+}
+
+export type DatasetSummary = Omit<
+  components['schemas']['DatasetSummary'],
+  'category' | 'indicator_type' | 'sparkline_summary'
+> & {
+  category?: DomainCategorySlug;
+  source_tab?: string;
+  indicator_type?: IndicatorVisualType;
+  is_featured?: boolean;
+  plain_summary?: string | null;
+  sparkline_summary?: SparklineSummary | null;
+};
 export type ClassificationItem = components['schemas']['ClassificationItem'];
 export type ObservationItem = components['schemas']['ObservationItem'];
-export type DataBundleResponse = components['schemas']['DataBundleResponse'];
+export type DataBundleResponse = Omit<components['schemas']['DataBundleResponse'], 'dataset'> & {
+  dataset: DatasetSummary;
+};
 export type PublicSummaryResponse = components['schemas']['PublicSummaryResponse'];
 export type GlossaryItem = components['schemas']['GlossaryItem'];
 export type ProblemDetails = components['schemas']['ProblemDetails'];

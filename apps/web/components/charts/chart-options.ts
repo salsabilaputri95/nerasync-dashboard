@@ -418,11 +418,33 @@ export function buildHorizontalRankOption(
   params: BaseChartBuildParams & {
     unitLabel: string;
     isPercent?: boolean;
+    /** Default true agar kompatibel dengan PDRB (Rp); set false untuk satuan non-Rupiah. */
+    isCurrency?: boolean;
+    /** Default true (+x,xx%) untuk laju pertumbuhan; set false untuk tingkat persentase (x,xx%). */
+    signedPercent?: boolean;
     highlightedCode?: string | null;
   },
 ): EChartsCoreOption {
   const p = getChartThemePalette(params.theme);
   const reversed = [...items].reverse();
+  const isCurrency = params.isCurrency ?? true;
+  const signedPercent = params.signedPercent ?? true;
+
+  const formatAxisVal = (val: number) => {
+    if (params.isPercent) {
+      return `${formatStatNumber(val, 1)}%`;
+    }
+    if (isCurrency) {
+      return formatCompactIdr(val);
+    }
+    if (Math.abs(val) >= 1_000_000) {
+      return `${formatStatNumber(val / 1_000_000, 1)} jt`;
+    }
+    if (Math.abs(val) >= 1_000) {
+      return `${formatStatNumber(val / 1_000, 1)} rb`;
+    }
+    return formatStatNumber(val, Math.abs(val) < 10 ? 1 : 0);
+  };
 
   return {
     ...baseAnimation(params.reducedMotion),
@@ -434,9 +456,10 @@ export function buildHorizontalRankOption(
         if (typeof val !== 'number') {
           return '—';
         }
-        return params.isPercent
-          ? formatGrowthPercent(val)
-          : `${formatStatNumber(val)} ${params.unitLabel}`;
+        if (params.isPercent) {
+          return signedPercent ? formatGrowthPercent(val) : `${formatStatNumber(val, 2)}%`;
+        }
+        return `${formatStatNumber(val, 2)} ${params.unitLabel}`;
       },
     },
     grid: {
@@ -451,8 +474,7 @@ export function buildHorizontalRankOption(
       axisLabel: {
         color: p.textMuted,
         fontSize: 11,
-        formatter: (val: number) =>
-          params.isPercent ? `${formatStatNumber(val, 1)}%` : formatCompactIdr(val),
+        formatter: formatAxisVal,
       },
     },
     yAxis: {
@@ -925,6 +947,196 @@ export function buildEntityShareLineOption(
         areaStyle: { color: 'rgba(0,114,178,0.14)' },
         data: points.map((pt) => pt.value),
       },
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/**
+ * 11. Grafik Tren Indikator Multi-Bidang yang menyesuaikan bentuk, warna, dan satuan secara akurat
+ * (Nominal/Jumlah -> Batang BPS, Persentase -> Area-Garis %, Indeks -> Garis Ungu Diamond,
+ * Rasio -> Garis Jingga/Teal, Laju -> Garis Divergen 0%). Tidak pernah salah memasang prefix Rp.
+ */
+export function buildMultiDomainIndicatorOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & {
+    seriesName: string;
+    unit: string;
+    indicatorType?:
+      'nominal' | 'real' | 'percent' | 'growth' | 'index' | 'ratio' | 'count' | 'multi_pdrb';
+  },
+): EChartsCoreOption {
+  const type = params.indicatorType ?? 'count';
+  if (type === 'growth') {
+    return buildGrowthLineOption(points, {
+      ...params,
+      seriesName: params.seriesName,
+    });
+  }
+
+  const p = getChartThemePalette(params.theme);
+  const unitLower = params.unit.toLowerCase();
+  const isPercent = type === 'percent' || unitLower.includes('persen') || unitLower === '%';
+  const isIndex = type === 'index';
+  const isRatio = type === 'ratio';
+  const isBar = type === 'nominal' || type === 'real' || type === 'count' || type === 'multi_pdrb';
+
+  const primaryColor = isPercent
+    ? OKABE_ITO_PALETTE[1]
+    : isIndex
+      ? params.theme === 'dark'
+        ? '#C084FC'
+        : '#7C3AED'
+      : isRatio
+        ? params.theme === 'dark'
+          ? '#FB923C'
+          : '#C2410C'
+        : type === 'real'
+          ? params.theme === 'dark'
+            ? '#34D399'
+            : '#009E73'
+          : p.primary;
+
+  const areaFill = isPercent
+    ? 'rgba(0,114,178,0.14)'
+    : isIndex
+      ? params.theme === 'dark'
+        ? 'rgba(192,132,252,0.16)'
+        : 'rgba(124,58,237,0.12)'
+      : 'rgba(194,65,12,0.12)';
+
+  const values = points.map((pt) => pt.value);
+  const minVal = values.length > 0 ? Math.min(...values) : 0;
+  const maxVal = values.length > 0 ? Math.max(...values) : 100;
+
+  // Garis basis 100 hanya tampil untuk indeks yang memang berskala basis 100 (mis. IKK, IPG)
+  const showIndex100Line =
+    isIndex &&
+    unitLower.includes('indeks') &&
+    !unitLower.includes('tahun') &&
+    maxVal >= 50 &&
+    minVal >= 40 &&
+    maxVal <= 200;
+
+  const formatValText = (v: number) => {
+    if (isPercent) {
+      return `${formatStatNumber(v, 2)}%`;
+    }
+    if (unitLower.includes('rp/kapita')) {
+      return `Rp ${formatStatNumber(v, 0)} ${params.unit}`;
+    }
+    return `${formatStatNumber(v, Math.abs(v) >= 1000 ? 0 : 2)} ${params.unit}`;
+  };
+
+  const formatYAxis = (v: number) => {
+    if (isPercent) {
+      return `${formatStatNumber(v, maxVal <= 15 ? 1 : 0)}%`;
+    }
+    if (Math.abs(v) >= 1_000_000) {
+      return `${formatStatNumber(v / 1_000_000, 1)} jt`;
+    }
+    if (Math.abs(v) >= 1_000) {
+      return `${formatStatNumber(v / 1_000, 1)} rb`;
+    }
+    return formatStatNumber(v, maxVal <= 10 ? 1 : 0);
+  };
+
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [primaryColor],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      axisPointer: { type: isBar ? 'shadow' : 'line' },
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        const deltaStr =
+          pt.deltaFromPrev !== null
+            ? `<br/>Perubahan vs periode sebelumnya: <strong>${
+                isPercent
+                  ? `${pt.deltaFromPrev >= 0 ? '+' : ''}${formatStatNumber(pt.deltaFromPrev, 2)} poin`
+                  : formatGrowthPercent(pt.deltaFromPrev)
+              }</strong>`
+            : '';
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatValText(pt.value)}</strong>${deltaStr}`;
+      },
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: p.textSecondary, fontSize: 11 },
+    },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 48 : 64,
+      right: 18,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: params.unit,
+      scale: !isBar && !isPercent,
+      min: isPercent ? 0 : undefined,
+      max:
+        isPercent && maxVal <= 100
+          ? (val: { max: number }) => Math.min(100, Math.ceil((val.max + 4) / 5) * 5)
+          : undefined,
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: formatYAxis,
+      },
+    },
+    series: [
+      isBar
+        ? {
+            name: params.seriesName,
+            type: 'bar',
+            barMaxWidth: 34,
+            itemStyle: {
+              color: primaryColor,
+              borderRadius: [4, 4, 0, 0],
+            },
+            data: points.map((pt) => pt.value),
+          }
+        : {
+            name: params.seriesName,
+            type: 'line',
+            smooth: isIndex,
+            symbol: isIndex ? 'diamond' : 'circle',
+            symbolSize: isIndex ? 8 : 7,
+            lineStyle: { width: 2.4, color: primaryColor },
+            itemStyle: { color: primaryColor },
+            areaStyle: { color: areaFill },
+            data: points.map((pt) => pt.value),
+            ...(showIndex100Line
+              ? {
+                  markLine: {
+                    silent: true,
+                    symbol: 'none',
+                    lineStyle: { type: 'dashed', color: p.axisLine, width: 1.4 },
+                    label: { formatter: 'Basis 100', color: p.textMuted, fontSize: 10 },
+                    data: [{ yAxis: 100 }],
+                  },
+                }
+              : {}),
+          },
     ],
     ...(params.includeWatermark
       ? {

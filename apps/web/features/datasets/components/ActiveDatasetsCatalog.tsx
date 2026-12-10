@@ -1,20 +1,42 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
-import Link from 'next/link';
+import { Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyStatePanel, ErrorStatePanel, SkeletonCard } from '@/components/ui/state-panels';
 import { usePublicDatasetsQuery } from '@/features/datasets/hooks/useDatasetQuery';
+import { IndicatorSparklineCard } from '@/features/domains/components/IndicatorSparklineCard';
+import { DOMAIN_CATEGORIES, type DomainCategorySlug } from '@/lib/content/domains';
 
 export interface ActiveDatasetsCatalogProps {
   variant: 'home' | 'catalog';
 }
 
-/** Daftar kartu dataset publik aktif yang diambil dari Edge API /api/v1/public/datasets. */
+/**
+ * Daftar kartu indikator publik aktif dari Edge API /api/v1/public/datasets,
+ * dilengkapi pencarian instan dan filter 6 bidang tematik untuk 112+ indikator.
+ */
 export function ActiveDatasetsCatalog({ variant }: ActiveDatasetsCatalogProps) {
   const { data: datasets, isLoading, isError, refetch } = usePublicDatasetsQuery();
+  const [selectedCategory, setSelectedCategory] = useState<'all' | DomainCategorySlug>('all');
+  const [query, setQuery] = useState('');
+
+  const filtered = useMemo(() => {
+    const list = datasets ?? [];
+    const q = query.trim().toLowerCase();
+    return list.filter((ds) => {
+      if (selectedCategory !== 'all' && ds.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        ds.title.toLowerCase().includes(q) ||
+        ds.slug.toLowerCase().includes(q) ||
+        (ds.source_tab ?? '').toLowerCase().includes(q) ||
+        (ds.plain_summary ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [datasets, selectedCategory, query]);
 
   if (isLoading) {
     return (
@@ -50,49 +72,86 @@ export function ActiveDatasetsCatalog({ variant }: ActiveDatasetsCatalogProps) {
     );
   }
 
+  const countsByCategory = new Map<string, number>();
+  for (const ds of datasets) {
+    const cat = ds.category ?? 'ekonomi-pdrb';
+    countsByCategory.set(cat, (countsByCategory.get(cat) ?? 0) + 1);
+  }
+
+  const displayed = variant === 'home' ? filtered.slice(0, 6) : filtered;
+
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {datasets.map((ds) => (
-        <Card key={ds.slug} className="flex flex-col justify-between">
-          <CardHeader>
-            <div className="mb-1 flex flex-wrap items-center gap-2">
-              <Badge variant="info">{ds.classification_scheme}</Badge>
-              {ds.release_period && <Badge variant="neutral">{ds.release_period}</Badge>}
+    <div className="space-y-5">
+      {variant === 'catalog' && (
+        <div className="space-y-3 rounded-lg border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 sm:max-w-md">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari indikator, tab spreadsheet, atau topik..."
+                aria-label="Cari indikator dalam katalog publik"
+                className="h-10 w-full rounded-md border border-border-strong bg-surface pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-[var(--ui-focus-ring)]"
+              />
             </div>
-            <CardTitle>{ds.title}</CardTitle>
-            {ds.description && <CardDescription>{ds.description}</CardDescription>}
-          </CardHeader>
-          {variant === 'home' ? (
-            <CardContent className="flex items-center justify-between gap-2 pt-0">
-              <span className="text-xs tabular-nums text-text-muted">
-                Versi #{ds.version_no} · {ds.unit}
-              </span>
-              <Link
-                href={`/data/${ds.slug}`}
-                className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-              >
-                Detail
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            </CardContent>
-          ) : (
-            <CardContent className="space-y-3">
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-text-muted">
-                <span>Versi #{ds.version_no}</span>
-                <span>Satuan: {ds.unit}</span>
-                {ds.base_year && <span>Tahun Dasar: {ds.base_year}</span>}
-              </div>
-              <Link
-                href={`/data/${ds.slug}`}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-              >
-                Buka Dataset &amp; Tabel
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </CardContent>
-          )}
-        </Card>
-      ))}
+            <p className="text-xs font-medium tabular-nums text-text-muted">
+              Menampilkan <strong className="text-text-primary">{filtered.length}</strong> dari{' '}
+              {datasets.length} indikator aktif
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter bidang tematik">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                selectedCategory === 'all'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-surface text-text-secondary hover:border-primary hover:text-primary'
+              }`}
+            >
+              Semua Bidang ({datasets.length})
+            </button>
+            {DOMAIN_CATEGORIES.map((cat) => {
+              const count = countsByCategory.get(cat.slug) ?? 0;
+              if (count === 0) return null;
+              const active = selectedCategory === cat.slug;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.slug)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-primary text-primary-foreground'
+                      : 'border border-border bg-surface text-text-secondary hover:border-primary hover:text-primary'
+                  }`}
+                >
+                  {cat.shortLabel} ({count})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {displayed.length === 0 ? (
+        <EmptyStatePanel
+          title="Indikator tidak ditemukan"
+          description="Ubah kata kunci pencarian atau pilih 'Semua Bidang' untuk menampilkan seluruh indikator publik aktif."
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {displayed.map((ds) => (
+            <IndicatorSparklineCard key={ds.slug} dataset={ds} showCategoryBadge />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

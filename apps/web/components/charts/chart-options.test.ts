@@ -7,6 +7,7 @@ import {
   buildGrowthLineOption,
   buildHorizontalRankOption,
   buildIndexAreaLineOption,
+  buildMultiDomainIndicatorOption,
   buildStackedShareOption,
   buildTreemapOption,
   buildValueTrendOption,
@@ -189,5 +190,57 @@ describe('Modular ECharts 5 option builders (Okabe-Ito, Light/Dark, Reduced Moti
       seriesName: 'Porsi Makassar',
     });
     expect((shareOpt.yAxis as { min?: number }).min).toBe(0);
+  });
+
+  it('builds unit-safe multi-domain indicator options without currency bleed on non-Rupiah units', () => {
+    const pts = [
+      {
+        period: { year: 2023, quarter: 0, label: '2023' },
+        value: 8.7,
+        figureStatus: 'tetap' as const,
+        deltaFromPrev: null,
+      },
+      {
+        period: { year: 2024, quarter: 0, label: '2024' },
+        value: 8.06,
+        figureStatus: 'tetap' as const,
+        deltaFromPrev: -0.64,
+      },
+    ];
+
+    const pctOpt = buildMultiDomainIndicatorOption(pts, {
+      theme: 'light',
+      reducedMotion: true,
+      isMobile: false,
+      seriesName: 'Sulawesi Selatan',
+      unit: 'Persen',
+      indicatorType: 'percent',
+    }) as { series: { type: string }[]; yAxis: { name: string } };
+    expect(pctOpt.series[0]?.type).toBe('line');
+    expect(pctOpt.yAxis.name).toBe('Persen');
+
+    const countOpt = buildMultiDomainIndicatorOption(pts, {
+      theme: 'light',
+      reducedMotion: true,
+      isMobile: false,
+      seriesName: 'Sulawesi Selatan',
+      unit: 'Ribu Jiwa',
+      indicatorType: 'count',
+    }) as { series: { type: string }[]; yAxis: { name: string } };
+    expect(countOpt.series[0]?.type).toBe('bar');
+    expect(countOpt.yAxis.name).toBe('Ribu Jiwa');
+
+    const rankOpt = buildHorizontalRankOption(
+      [{ code: '7371', name: 'Makassar', value: 1450, figureStatus: 'tetap' }],
+      {
+        theme: 'light',
+        reducedMotion: true,
+        isMobile: false,
+        unitLabel: 'Ribu Jiwa',
+        isPercent: false,
+        isCurrency: false,
+      },
+    ) as { xAxis: { axisLabel: { formatter: (v: number) => string } } };
+    expect(rankOpt.xAxis.axisLabel.formatter(1450)).not.toContain('Rp');
   });
 });
