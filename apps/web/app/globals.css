@@ -14,7 +14,7 @@
 
   --ui-text-primary: #0f172a;
   --ui-text-secondary: #334155;
-  --ui-text-muted: #64748b;
+  --ui-text-muted: #475569;
 
   --ui-border: #e2e8f0;
   --ui-border-strong: #64748b;
@@ -40,7 +40,7 @@
   --ui-status-provisional-bg: #ffedd5;
 
   --ui-disabled-bg: #f1f5f9;
-  --ui-disabled-text: #64748b;
+  --ui-disabled-text: #475569;
 
   /* Radius & Elevation */
   --ui-radius-sm: 4px;

@@ -67,7 +67,7 @@ export default async function DatasetDetailPage({ params }: { params: Promise<{ 
             </p>
           )}
           <div className="rounded-md border border-border bg-surface-alt p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
               Sitasi Disarankan
             </p>
             <p className="mt-1 font-mono text-xs text-text-primary">{citationText}</p>
