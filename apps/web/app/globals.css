@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 :root {
+  /* Tipografi Lokal (NFR-PERF-06: bebas request font eksternal saat build & runtime) */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
   /* Warna Semantik — Light Mode (Default) */
   --ui-bg: #f8fafc;
   --ui-surface: #ffffff;
