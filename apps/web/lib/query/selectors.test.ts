@@ -5,10 +5,13 @@ import {
   type DataBundleResponse,
   type ObservationItem,
 } from '@/lib/api/client';
+import { buildHierarchicalTableRows } from '@/lib/export/csv';
 import { fetchDatasetBundleWithFallback } from './bundle-fetcher';
 import { DEFAULT_DATASET_FILTER } from './filter-parsers';
 import {
   resolveActivePeriod,
+  resolveEffectiveRegion,
+  resolveTotalClassificationCode,
   selectAvailablePeriods,
   selectComboSeries,
   selectHorizontalRankItems,
@@ -297,6 +300,138 @@ describe('Dataset selectors & Skip Empty Periods', () => {
     const elapsedMs = performance.now() - start;
 
     expect(elapsedMs).toBeLessThan(300);
+  });
+
+  it('supports PDRB_KABKOTA scheme with 7300 root and level-1 regencies across all selectors & table', () => {
+    const kabkotaBundle: DataBundleResponse = {
+      dataset: {
+        slug: 'pdrb-kabkota-sulsel',
+        title: 'PDRB 24 Kabupaten/Kota Sulawesi Selatan',
+        description: 'Uji skema PDRB_KABKOTA',
+        classification_scheme: 'PDRB_KABKOTA',
+        unit: 'Miliar Rupiah',
+        base_year: 2010,
+        version_no: 1,
+        release_period: '2024-2025',
+        release_note: null,
+        publish_at: '2026-05-01T03:00:00Z',
+        checksum: '0123456789abcdef',
+      },
+      available_periods: [{ year: 2025, quarter: 0, label: '2025' }],
+      classifications: [
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7300',
+          parent_code: null,
+          name: 'Provinsi Sulawesi Selatan',
+          short_name: 'Sulawesi Selatan',
+          level: 0,
+          sort_order: 0,
+          allow_negative: false,
+        },
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7371',
+          parent_code: '7300',
+          name: 'Kota Makassar',
+          short_name: 'Makassar',
+          level: 1,
+          sort_order: 1,
+          allow_negative: false,
+        },
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7306',
+          parent_code: '7300',
+          name: 'Gowa',
+          short_name: 'Gowa',
+          level: 1,
+          sort_order: 2,
+          allow_negative: false,
+        },
+      ],
+      observations: [
+        {
+          region_code: '7300',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7300',
+          measure: 'nilai',
+          value: 400,
+          figure_status: 'sementara',
+          is_derived: false,
+        },
+        {
+          region_code: '7300',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7300',
+          measure: 'yoy',
+          value: 5.2,
+          figure_status: 'sementara',
+          is_derived: true,
+        },
+        {
+          region_code: '7371',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 250,
+          figure_status: 'sementara',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 150,
+          figure_status: 'sementara',
+          is_derived: false,
+        },
+      ],
+    };
+
+    expect(resolveEffectiveRegion(kabkotaBundle, DEFAULT_DATASET_FILTER.region)).toBe('');
+    expect(resolveTotalClassificationCode(kabkotaBundle.classifications)).toBe('7300');
+
+    const periods = selectAvailablePeriods(
+      kabkotaBundle.observations,
+      resolveEffectiveRegion(kabkotaBundle, DEFAULT_DATASET_FILTER.region),
+    );
+    const active = resolveActivePeriod(periods, null, null);
+    expect(active?.label).toBe('2025');
+
+    const combo = selectComboSeries(kabkotaBundle, DEFAULT_DATASET_FILTER);
+    expect(combo).toHaveLength(1);
+    expect(combo[0]?.value).toBe(400);
+    expect(combo[0]?.growth).toBe(5.2);
+
+    const treemap = selectTreemapNodes(kabkotaBundle, DEFAULT_DATASET_FILTER, active);
+    expect(treemap.map((n) => n.code)).toEqual(['7371', '7306']);
+
+    const ranked = selectHorizontalRankItems(kabkotaBundle, DEFAULT_DATASET_FILTER, active);
+    expect(ranked.map((r) => r.code)).toEqual(['7371', '7306']);
+
+    const kpi = selectKpiSnapshot(kabkotaBundle, DEFAULT_DATASET_FILTER, active);
+    expect(kpi.totalValue).toBe(400);
+    expect(kpi.yoyGrowth).toBe(5.2);
+    expect(kpi.topSector?.code).toBe('7371');
+
+    const rows = buildHierarchicalTableRows(kabkotaBundle, periods, {
+      region: resolveEffectiveRegion(kabkotaBundle, DEFAULT_DATASET_FILTER.region),
+      basis: 'ADHK',
+      measure: 'nilai',
+      q: '',
+    });
+    expect(rows.map((r) => r.code)).toEqual(['7371', '7306', '7300']);
+    expect(rows[2]?.isTotal).toBe(true);
   });
 });
 

@@ -108,12 +108,13 @@ export function buildHierarchicalTableRows(
   let totalItem: ClassificationItem | null = null;
 
   const sortedCls = [...bundle.classifications].sort((a, b) => a.sort_order - b.sort_order);
+  const totalCode = sortedCls.find((c) => c.level === 0 || c.code === 'TOTAL')?.code ?? 'TOTAL';
   for (const cls of sortedCls) {
     if (cls.code === 'TOTAL' || cls.level === 0) {
       totalItem = cls;
       continue;
     }
-    if (!cls.parent_code) {
+    if (!cls.parent_code || cls.parent_code === totalCode || cls.level === 1) {
       roots.push(cls);
     } else {
       const existing = childrenByParent.get(cls.parent_code);

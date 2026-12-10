@@ -66,6 +66,26 @@ function isValidNumber(value: number | null | undefined): value is number {
 }
 
 /**
+ * Mengembalikan kode wilayah filter efektif.
+ * Untuk skema PDRB_KABKOTA, setiap baris klasifikasi adalah kabupaten/kota itu sendiri
+ * sehingga filter wilayah tunggal dinonaktifkan agar seluruh 24 kab/kota & total provinsi tampil.
+ */
+export function resolveEffectiveRegion(bundle: DataBundleResponse, region?: string): string {
+  if (bundle.dataset.classification_scheme === 'PDRB_KABKOTA') {
+    return '';
+  }
+  return region ?? '';
+}
+
+/** Menentukan kode klasifikasi agregat total (level 0, mis. TOTAL atau 7300). */
+export function resolveTotalClassificationCode(
+  classifications: readonly ClassificationItem[],
+): string {
+  const rootTotal = classifications.find((c) => c.level === 0 || c.code === 'TOTAL');
+  return rootTotal?.code ?? 'TOTAL';
+}
+
+/**
  * Menyaring hanya periode yang benar-benar memiliki minimal satu observasi non-kosong
  * (Skip Empty Periods — tahun/periode kosong tidak pernah dihitung atau ditampilkan).
  */
@@ -142,10 +162,12 @@ function buildClassificationMap(classifications: readonly ClassificationItem[]) 
 export function selectComboSeries(
   bundle: DataBundleResponse,
   filter: DatasetFilterState,
-  targetCode = 'TOTAL',
+  targetCode?: string,
   growthMeasure: 'yoy' | 'qtq' | 'ctc' = 'yoy',
 ): ComboPoint[] {
-  const code = filter.sector || targetCode;
+  const totalCode = targetCode ?? resolveTotalClassificationCode(bundle.classifications);
+  const code = filter.sector || totalCode;
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
   const valueByPeriod = new Map<string, ObservationItem>();
   const growthByPeriod = new Map<string, ObservationItem>();
 
@@ -153,7 +175,7 @@ export function selectComboSeries(
     if (!isValidNumber(obs.value)) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.classification_code !== code) {
@@ -167,8 +189,52 @@ export function selectComboSeries(
     }
   }
 
-  const periods = selectAvailablePeriods(bundle.observations, filter.region);
+  const periods = selectAvailablePeriods(bundle.observations, effectiveRegion);
   const points: ComboPoint[] = [];
+
+  // Jika dataset belum memiliki baris agregat eksplisit (mis. sheet PDRB Kab/Kota tanpa baris 7300),
+  // hitung jumlah eksak observasi level-1 per periode untuk seri nilai agar grafik tren tetap informatif.
+  if (valueByPeriod.size === 0 && growthByPeriod.size === 0 && !filter.sector) {
+    const level1Codes = new Set(
+      bundle.classifications
+        .filter((c) => c.level === 1 && c.code !== totalCode)
+        .map((c) => c.code),
+    );
+    const sumByPeriod = new Map<string, { sum: number; status: FigureStatus }>();
+    for (const obs of bundle.observations) {
+      if (!isValidNumber(obs.value)) {
+        continue;
+      }
+      if (effectiveRegion && obs.region_code !== effectiveRegion) {
+        continue;
+      }
+      if (obs.measure !== 'nilai' || obs.price_basis !== filter.basis) {
+        continue;
+      }
+      if (!level1Codes.has(obs.classification_code)) {
+        continue;
+      }
+      const key = `${obs.period_year}-${obs.period_quarter}`;
+      const prev = sumByPeriod.get(key);
+      sumByPeriod.set(key, {
+        sum: (prev?.sum ?? 0) + obs.value,
+        status: prev?.status ?? obs.figure_status,
+      });
+    }
+    for (const period of periods) {
+      const agg = sumByPeriod.get(`${period.year}-${period.quarter}`);
+      if (!agg) {
+        continue;
+      }
+      points.push({
+        period,
+        value: Number(agg.sum.toFixed(4)),
+        growth: null,
+        figureStatus: agg.status,
+      });
+    }
+    return points;
+  }
 
   for (const period of periods) {
     const key = `${period.year}-${period.quarter}`;
@@ -199,13 +265,15 @@ export function selectTreemapNodes(
   }
 
   const { byCode, childrenByParent } = buildClassificationMap(bundle.classifications);
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
   const valueByCode = new Map<string, number>();
 
   for (const obs of bundle.observations) {
     if (!isValidNumber(obs.value) || obs.value <= 0) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.price_basis !== filter.basis || obs.measure !== 'nilai') {
@@ -220,7 +288,7 @@ export function selectTreemapNodes(
   const parentCode = filter.parent || '';
   const candidates =
     parentCode === ''
-      ? bundle.classifications.filter((c) => c.level === 1 && c.code !== 'TOTAL')
+      ? bundle.classifications.filter((c) => c.level === 1 && c.code !== totalCode)
       : (childrenByParent.get(parentCode) ?? []);
 
   let total = 0;
@@ -278,6 +346,8 @@ export function selectWaterfallItems(
   }
 
   const { byCode } = buildClassificationMap(bundle.classifications);
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
   const contributors: WaterfallDatum[] = [];
   let explicitTotal: number | null = null;
 
@@ -285,14 +355,14 @@ export function selectWaterfallItems(
     if (!isValidNumber(obs.value)) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.period_year !== activePeriod.year || obs.period_quarter !== activePeriod.quarter) {
       continue;
     }
     if (obs.measure === 'sumber_pertumbuhan') {
-      if (obs.classification_code === 'TOTAL') {
+      if (obs.classification_code === totalCode) {
         explicitTotal = obs.value;
         continue;
       }
@@ -340,11 +410,13 @@ export function selectStackedShareData(
   maxSectors = 7,
 ): StackedShareResult {
   const { byCode } = buildClassificationMap(bundle.classifications);
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
   const level1Codes = new Set(
-    bundle.classifications.filter((c) => c.level === 1 && c.code !== 'TOTAL').map((c) => c.code),
+    bundle.classifications.filter((c) => c.level === 1 && c.code !== totalCode).map((c) => c.code),
   );
 
-  const periods = selectAvailablePeriods(bundle.observations, filter.region, filter.basis);
+  const periods = selectAvailablePeriods(bundle.observations, effectiveRegion, filter.basis);
   if (periods.length === 0) {
     return { periods: [], series: [] };
   }
@@ -356,7 +428,7 @@ export function selectStackedShareData(
     if (!isValidNumber(obs.value) || obs.value < 0) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.price_basis !== filter.basis) {
@@ -448,13 +520,15 @@ export function selectHorizontalRankItems(
   }
 
   const { byCode } = buildClassificationMap(bundle.classifications);
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
   const items: HorizontalRankDatum[] = [];
 
   for (const obs of bundle.observations) {
     if (!isValidNumber(obs.value)) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.period_year !== activePeriod.year || obs.period_quarter !== activePeriod.quarter) {
@@ -466,7 +540,7 @@ export function selectHorizontalRankItems(
     if (filter.measure === 'nilai' && obs.price_basis !== filter.basis) {
       continue;
     }
-    if (obs.classification_code === 'TOTAL') {
+    if (obs.classification_code === totalCode) {
       continue;
     }
     const cls = byCode.get(obs.classification_code);
@@ -505,18 +579,20 @@ export function selectKpiSnapshot(
   let yoyGrowth: number | null = null;
   let qtqGrowth: number | null = null;
   let figureStatus: FigureStatus = 'tetap';
+  const effectiveRegion = resolveEffectiveRegion(bundle, filter.region);
+  const totalCode = resolveTotalClassificationCode(bundle.classifications);
 
   for (const obs of bundle.observations) {
     if (!isValidNumber(obs.value)) {
       continue;
     }
-    if (filter.region && obs.region_code !== filter.region) {
+    if (effectiveRegion && obs.region_code !== effectiveRegion) {
       continue;
     }
     if (obs.period_year !== activePeriod.year || obs.period_quarter !== activePeriod.quarter) {
       continue;
     }
-    if (obs.classification_code !== 'TOTAL') {
+    if (obs.classification_code !== totalCode) {
       continue;
     }
     if (obs.measure === 'nilai' && obs.price_basis === filter.basis) {
@@ -531,6 +607,10 @@ export function selectKpiSnapshot(
 
   const treemap = selectTreemapNodes(bundle, { ...filter, parent: '' }, activePeriod);
   const top = treemap[0];
+
+  if (totalValue === null && treemap.length > 0) {
+    totalValue = Number(treemap.reduce((acc, item) => acc + item.value, 0).toFixed(4));
+  }
 
   return {
     period: activePeriod,
