@@ -310,6 +310,23 @@ export interface components {
       /** Format: date-time */
       publish_at: string;
       checksum: string;
+      /** @enum {string} */
+      category?:
+        | 'ekonomi-pdrb'
+        | 'kemiskinan-naker'
+        | 'pendidikan-kesehatan'
+        | 'kependudukan-gender'
+        | 'pertanian-pangan'
+        | 'infrastruktur-polkam';
+      source_tab?: string;
+      /** @enum {string} */
+      indicator_type?:
+        'nominal' | 'real' | 'percent' | 'growth' | 'index' | 'ratio' | 'count' | 'multi_pdrb';
+      is_featured?: boolean;
+      plain_summary?: string | null;
+      sparkline_summary?: {
+        [key: string]: unknown;
+      } | null;
     };
     ClassificationItem: {
       scheme: components['schemas']['ClassificationScheme'];

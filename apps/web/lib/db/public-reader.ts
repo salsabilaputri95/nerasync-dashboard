@@ -9,7 +9,9 @@ import type {
   GlossaryItem,
   ObservationItem,
   PriceBasis,
+  SparklineSummary,
 } from '@/lib/api/client';
+import type { DomainCategorySlug, IndicatorVisualType } from '@/lib/content/domains';
 import { formatPeriodLabel } from '@/lib/format/number';
 
 const PUBLIC_CACHE_TTL_MS = 300_000;
@@ -50,6 +52,12 @@ interface ActiveVersionRow {
   classification_scheme: string;
   unit: string;
   base_year: number | null;
+  category: string | null;
+  source_tab: string | null;
+  indicator_type: string | null;
+  is_featured: boolean | null;
+  plain_summary: string | null;
+  sparkline_summary: SparklineSummary | null;
   version_id: string;
   version_no: number;
   release_period: string | null;
@@ -66,6 +74,15 @@ function mapDatasetRow(row: ActiveVersionRow): DatasetSummary {
     classification_scheme: row.classification_scheme as ClassificationScheme,
     unit: row.unit,
     base_year: row.base_year,
+    category: (row.category as DomainCategorySlug | null) ?? 'ekonomi-pdrb',
+    source_tab: row.source_tab ?? 'PDRB',
+    indicator_type: (row.indicator_type as IndicatorVisualType | null) ?? 'nominal',
+    is_featured: Boolean(row.is_featured),
+    plain_summary: row.plain_summary ?? row.description,
+    sparkline_summary:
+      row.sparkline_summary && typeof row.sparkline_summary === 'object'
+        ? row.sparkline_summary
+        : null,
     version_no: Number(row.version_no),
     release_period: row.release_period,
     release_note: row.release_note,
@@ -94,6 +111,12 @@ export async function queryPublicDatasetsFromNeon(): Promise<DatasetSummary[]> {
         d.classification_scheme,
         d.unit,
         d.base_year,
+        d.category,
+        d.source_tab,
+        d.indicator_type,
+        d.is_featured,
+        d.plain_summary,
+        d.sparkline_summary,
         av.version_id,
         av.version_no,
         av.release_period,
@@ -102,7 +125,7 @@ export async function queryPublicDatasetsFromNeon(): Promise<DatasetSummary[]> {
         av.checksum
       FROM v_active_versions av
       JOIN datasets d ON d.id = av.dataset_id
-      ORDER BY d.sort_order ASC, d.slug ASC
+      ORDER BY d.is_featured DESC, d.sort_order ASC, d.slug ASC
     `) as ActiveVersionRow[];
     const mapped = rows.map(mapDatasetRow);
     datasetsCache = { value: mapped, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
@@ -135,6 +158,12 @@ export async function queryPublicDatasetBundleFromNeon(
         d.classification_scheme,
         d.unit,
         d.base_year,
+        d.category,
+        d.source_tab,
+        d.indicator_type,
+        d.is_featured,
+        d.plain_summary,
+        d.sparkline_summary,
         av.version_id,
         av.version_no,
         av.release_period,

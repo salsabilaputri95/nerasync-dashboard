@@ -490,6 +490,35 @@ components:
           format: date-time
         checksum:
           type: string
+        category:
+          type: string
+          enum:
+            - ekonomi-pdrb
+            - kemiskinan-naker
+            - pendidikan-kesehatan
+            - kependudukan-gender
+            - pertanian-pangan
+            - infrastruktur-polkam
+        source_tab:
+          type: string
+        indicator_type:
+          type: string
+          enum:
+            - nominal
+            - real
+            - percent
+            - growth
+            - index
+            - ratio
+            - count
+            - multi_pdrb
+        is_featured:
+          type: boolean
+        plain_summary:
+          type: ["string", "null"]
+        sparkline_summary:
+          type: ["object", "null"]
+          additionalProperties: true
     ClassificationItem:
       type: object
       required: [scheme, code, name, level, sort_order, allow_negative]
