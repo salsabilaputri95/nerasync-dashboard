@@ -395,6 +395,28 @@ describe('Dataset selectors & Skip Empty Periods', () => {
           figure_status: 'sementara',
           is_derived: false,
         },
+        {
+          region_code: '7371',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'IMPLISIT',
+          classification_code: '7371',
+          measure: 'indeks_implisit',
+          value: 158.42,
+          figure_status: 'sementara',
+          is_derived: true,
+        },
+        {
+          region_code: '7306',
+          period_year: 2025,
+          period_quarter: 0,
+          price_basis: 'IMPLISIT',
+          classification_code: '7306',
+          measure: 'laju_implisit',
+          value: 2.35,
+          figure_status: 'sementara',
+          is_derived: true,
+        },
       ],
     };
 
@@ -432,6 +454,23 @@ describe('Dataset selectors & Skip Empty Periods', () => {
     });
     expect(rows.map((r) => r.code)).toEqual(['7371', '7306', '7300']);
     expect(rows[2]?.isTotal).toBe(true);
+
+    const implisitRank = selectHorizontalRankItems(
+      kabkotaBundle,
+      { ...DEFAULT_DATASET_FILTER, basis: 'IMPLISIT', measure: 'indeks_implisit' },
+      active,
+    );
+    expect(implisitRank).toHaveLength(1);
+    expect(implisitRank[0]?.value).toBeCloseTo(158.42, 2);
+
+    const lajuImplisitRows = buildHierarchicalTableRows(kabkotaBundle, periods, {
+      region: resolveEffectiveRegion(kabkotaBundle, DEFAULT_DATASET_FILTER.region),
+      basis: 'IMPLISIT',
+      measure: 'laju_implisit',
+      q: '',
+    });
+    const gowaRow = lajuImplisitRows.find((r) => r.code === '7306');
+    expect(gowaRow?.valuesByPeriod['2025']).toBeCloseTo(2.35, 2);
   });
 });
 
