@@ -5,6 +5,7 @@ import { formatCompactIdr, formatGrowthPercent, formatStatNumber } from '@/lib/f
 import type {
   ComboPoint,
   HorizontalRankDatum,
+  IndicatorSeriesPoint,
   StackedShareResult,
   TreemapNodeDatum,
   WaterfallDatum,
@@ -483,6 +484,446 @@ export function buildHorizontalRankOption(
             },
           };
         }),
+      },
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/**
+ * 6. Grafik Nilai Nominal (ADHB) / Nilai Riil (ADHK) lintas seluruh periode tersedia.
+ * Membedakan ADHB (batang biru nominal) vs ADHK (batang teal + garis tren riil).
+ */
+export function buildValueTrendOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & {
+    seriesName: string;
+    unit: string;
+    variant: 'adhb' | 'adhk';
+  },
+): EChartsCoreOption {
+  const p = getChartThemePalette(params.theme);
+  const barColor =
+    params.variant === 'adhb' ? p.primary : params.theme === 'dark' ? '#34D399' : '#009E73';
+  const lineColor = params.theme === 'dark' ? '#A7F3D0' : '#046C4E';
+
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [barColor, lineColor],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        const deltaStr =
+          pt.deltaFromPrev !== null
+            ? `<br/>Perubahan vs thn lalu: <strong>${formatGrowthPercent(pt.deltaFromPrev)}</strong>`
+            : '';
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatStatNumber(pt.value, 2)} ${params.unit}</strong>${deltaStr}`;
+      },
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: p.textSecondary, fontSize: 11 },
+    },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 54 : 74,
+      right: 16,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: params.unit,
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: (val: number) =>
+          params.isMobile ? formatCompactIdr(val) : formatStatNumber(val, 0),
+      },
+    },
+    series: [
+      {
+        name: params.seriesName,
+        type: 'bar',
+        barMaxWidth: 34,
+        itemStyle: {
+          color: barColor,
+          borderRadius: [4, 4, 0, 0],
+          opacity: params.variant === 'adhk' ? 0.82 : 0.94,
+        },
+        data: points.map((pt) => pt.value),
+      },
+      ...(params.variant === 'adhk'
+        ? [
+            {
+              name: 'Arah Tren Riil',
+              type: 'line',
+              smooth: false,
+              symbol: 'circle',
+              symbolSize: 6,
+              lineStyle: { width: 2.2, color: lineColor },
+              itemStyle: { color: lineColor },
+              data: points.map((pt) => pt.value),
+            },
+          ]
+        : []),
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/**
+ * 7. Grafik Garis Pertumbuhan Ekonomi (YoY %) dengan garis batas 0% dan penanda positif/negatif.
+ */
+export function buildGrowthLineOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & { seriesName: string },
+): EChartsCoreOption {
+  const p = getChartThemePalette(params.theme);
+
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [p.positive],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        const statusTag = pt.value >= 0 ? '▲ Tumbuh' : '▼ Kontraksi';
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatGrowthPercent(pt.value)}</strong> (${statusTag})`;
+      },
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: p.textSecondary, fontSize: 11 },
+    },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 46 : 56,
+      right: 18,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: '% YoY',
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: (val: number) => `${formatStatNumber(val, 1)}%`,
+      },
+    },
+    series: [
+      {
+        name: params.seriesName,
+        type: 'line',
+        smooth: false,
+        symbol: 'circle',
+        symbolSize: 8,
+        lineStyle: { width: 2.5, color: p.positive },
+        label: {
+          show: !params.isMobile && points.length <= 12,
+          position: 'top',
+          fontSize: 10,
+          color: p.textSecondary,
+          formatter: (d: { value?: unknown }) =>
+            typeof d.value === 'number' ? formatGrowthPercent(d.value) : '',
+        },
+        data: points.map((pt) => ({
+          value: pt.value,
+          itemStyle: { color: pt.value >= 0 ? p.positive : p.negative },
+        })),
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { type: 'dashed', color: p.axisLine, width: 1.5 },
+          label: { formatter: '0%', color: p.textMuted, fontSize: 10 },
+          data: [{ yAxis: 0 }],
+        },
+      },
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/**
+ * 8. Grafik Garis Indeks Implisit (2010 = 100) dengan area tipis & garis referensi basis 100.
+ * Secara visual terpisah jelas dari nilai Rupiah dan persentase.
+ */
+export function buildIndexAreaLineOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & { seriesName: string; baseYear?: number },
+): EChartsCoreOption {
+  const p = getChartThemePalette(params.theme);
+  const indexColor = params.theme === 'dark' ? '#C084FC' : '#7C3AED';
+  const areaColor = params.theme === 'dark' ? 'rgba(192,132,252,0.16)' : 'rgba(124,58,237,0.12)';
+  const baseYr = params.baseYear ?? 2010;
+  const minVal = points.reduce((acc, pt) => Math.min(acc, pt.value), 100);
+  const yMin = Math.floor(Math.min(100, minVal) / 10) * 10;
+
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [indexColor],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatStatNumber(pt.value, 2)}</strong> (${baseYr} = 100)`;
+      },
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: p.textSecondary, fontSize: 11 },
+    },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 48 : 60,
+      right: 18,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: `Indeks (${baseYr}=100)`,
+      min: yMin,
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: (val: number) => formatStatNumber(val, 0),
+      },
+    },
+    series: [
+      {
+        name: params.seriesName,
+        type: 'line',
+        smooth: true,
+        symbol: 'diamond',
+        symbolSize: 8,
+        lineStyle: { width: 2.5, color: indexColor },
+        itemStyle: { color: indexColor },
+        areaStyle: { color: areaColor },
+        data: points.map((pt) => pt.value),
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { type: 'dashed', color: p.axisLine, width: 1.4 },
+          label: { formatter: `Basis ${baseYr} = 100`, color: p.textMuted, fontSize: 10 },
+          data: [{ yAxis: 100 }],
+        },
+      },
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/**
+ * 9. Grafik Batang Divergen Laju Implisit / Inflasi PDRB (%) dengan garis referensi 0%.
+ */
+export function buildDivergingInflationBarOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & { seriesName: string },
+): EChartsCoreOption {
+  const p = getChartThemePalette(params.theme);
+  const posColor = params.theme === 'dark' ? '#FB923C' : '#D55E00';
+  const negColor = params.theme === 'dark' ? '#60A5FA' : '#0072B2';
+
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [posColor],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        const dir = pt.value >= 0 ? 'Kenaikan harga produsen' : 'Penurunan harga produsen';
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatGrowthPercent(pt.value)}</strong><br/>${dir}`;
+      },
+    },
+    legend: {
+      top: 0,
+      textStyle: { color: p.textSecondary, fontSize: 11 },
+    },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 46 : 56,
+      right: 18,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: '% Implisit',
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: (val: number) => `${formatStatNumber(val, 1)}%`,
+      },
+    },
+    series: [
+      {
+        name: params.seriesName,
+        type: 'bar',
+        barMaxWidth: 32,
+        label: {
+          show: !params.isMobile && points.length <= 12,
+          position: 'top',
+          fontSize: 10,
+          color: p.textSecondary,
+          formatter: (d: { value?: unknown }) =>
+            typeof d.value === 'number' ? formatGrowthPercent(d.value) : '',
+        },
+        data: points.map((pt) => ({
+          value: pt.value,
+          itemStyle: {
+            color: pt.value >= 0 ? posColor : negColor,
+            borderRadius: pt.value >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4],
+          },
+        })),
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { type: 'dashed', color: p.axisLine, width: 1.5 },
+          label: { formatter: '0%', color: p.textMuted, fontSize: 10 },
+          data: [{ yAxis: 0 }],
+        },
+      },
+    ],
+    ...(params.includeWatermark
+      ? {
+          graphic: buildExportWatermarkGraphic(params.sourceLabel ?? 'BPS — SINERGI', params.theme),
+        }
+      : {}),
+  };
+}
+
+/** 10. Grafik Area Porsi Distribusi (%) untuk satu wilayah/sektor terpilih (sumbu 0%–100%). */
+export function buildEntityShareLineOption(
+  points: readonly IndicatorSeriesPoint[],
+  params: BaseChartBuildParams & { seriesName: string },
+): EChartsCoreOption {
+  const p = getChartThemePalette(params.theme);
+  const color = OKABE_ITO_PALETTE[1];
+  return {
+    ...baseAnimation(params.reducedMotion),
+    color: [color],
+    tooltip: {
+      ...baseTooltip(params.theme),
+      trigger: 'axis',
+      formatter: (raw: unknown) => {
+        const list = Array.isArray(raw) ? raw : [raw];
+        const first = list[0] as { dataIndex?: number } | undefined;
+        const pt = first?.dataIndex !== undefined ? points[first.dataIndex] : undefined;
+        if (!pt) {
+          return '';
+        }
+        return `<strong>${pt.period.label}</strong><br/>${params.seriesName}: <strong>${formatStatNumber(pt.value, 2)}%</strong>`;
+      },
+    },
+    legend: { top: 0, textStyle: { color: p.textSecondary, fontSize: 11 } },
+    grid: {
+      top: 36,
+      left: params.isMobile ? 46 : 56,
+      right: 18,
+      bottom: params.includeWatermark ? 40 : 28,
+    },
+    xAxis: {
+      type: 'category',
+      data: points.map((pt) => pt.period.label),
+      axisLine: { lineStyle: { color: p.axisLine } },
+      axisLabel: { color: p.textMuted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: '% Porsi',
+      min: 0,
+      max: (val: { max: number }) => Math.min(100, Math.ceil((val.max + 5) / 10) * 10),
+      nameTextStyle: { color: p.textMuted, fontSize: 11 },
+      splitLine: { lineStyle: { color: p.gridLine } },
+      axisLabel: {
+        color: p.textMuted,
+        fontSize: 11,
+        formatter: (val: number) => `${formatStatNumber(val, 0)}%`,
+      },
+    },
+    series: [
+      {
+        name: params.seriesName,
+        type: 'line',
+        smooth: false,
+        symbol: 'circle',
+        symbolSize: 7,
+        lineStyle: { width: 2.4, color },
+        areaStyle: { color: 'rgba(0,114,178,0.14)' },
+        data: points.map((pt) => pt.value),
       },
     ],
     ...(params.includeWatermark

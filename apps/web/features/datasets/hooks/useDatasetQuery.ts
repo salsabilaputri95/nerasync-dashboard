@@ -14,6 +14,7 @@ import {
   selectComboSeries,
   selectHorizontalRankItems,
   selectKpiSnapshot,
+  selectSixIndicatorOverview,
   selectStackedShareData,
   selectTreemapNodes,
   selectWaterfallItems,
@@ -111,6 +112,11 @@ export function useDatasetSelectors(
     [bundle, filter, activePeriod],
   );
 
+  const sixIndicators = useMemo(
+    () => (bundle ? selectSixIndicatorOverview(bundle, filter) : null),
+    [bundle, filter],
+  );
+
   return {
     availablePeriods,
     activePeriod,
@@ -120,5 +126,6 @@ export function useDatasetSelectors(
     waterfallItems,
     stackedShare,
     rankedBars,
+    sixIndicators,
   };
 }

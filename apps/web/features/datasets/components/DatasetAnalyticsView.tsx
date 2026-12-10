@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 
 import { ComboBarLineChart } from '@/components/charts/ComboBarLineChart';
 import { HorizontalRankChart } from '@/components/charts/HorizontalRankChart';
-import { StackedShareChart } from '@/components/charts/StackedShareChart';
+import { SixIndicatorGrid } from '@/components/charts/SixIndicatorGrid';
 import { TreemapDrilldownChart } from '@/components/charts/TreemapDrilldownChart';
 import { WaterfallGrowthChart } from '@/components/charts/WaterfallGrowthChart';
 import { HierarchicalDataGrid } from '@/components/table/HierarchicalDataGrid';
@@ -35,7 +35,6 @@ import {
 import { ApiProblemError } from '@/lib/api/client';
 import { buildHierarchicalTableRows } from '@/lib/export/csv';
 import { formatCompactIdr, formatGrowthPercent, formatStatNumber } from '@/lib/format/number';
-import { resolveEffectiveRegion } from '@/lib/query/selectors';
 import {
   DEFAULT_DATASET_FILTER,
   MEASURE_OPTIONS,
@@ -43,6 +42,7 @@ import {
   type MeasureFilter,
   type PriceBasisFilter,
 } from '@/lib/query/filter-parsers';
+import { resolveEffectiveRegion, resolveTotalClassificationCode } from '@/lib/query/selectors';
 
 const MEASURE_LABELS: Record<MeasureFilter, string> = {
   nilai: 'Nilai PDRB',
@@ -86,25 +86,37 @@ export function DatasetAnalyticsView({
   const {
     availablePeriods,
     activePeriod,
-    kpi,
     comboSeries,
     treemapNodes,
     waterfallItems,
-    stackedShare,
     rankedBars,
+    sixIndicators,
   } = useDatasetSelectors(bundle, effectiveFilter);
 
   const tableRows = useMemo(() => {
     if (!bundle) {
       return [];
     }
-    return buildHierarchicalTableRows(bundle, availablePeriods, {
+    const targetPeriods = sixIndicators?.selectedPeriod
+      ? [sixIndicators.selectedPeriod]
+      : availablePeriods;
+    return buildHierarchicalTableRows(bundle, targetPeriods, {
       region: resolveEffectiveRegion(bundle, effectiveFilter.region),
       basis: effectiveFilter.basis,
       measure: effectiveFilter.measure,
       q: effectiveFilter.q,
     });
-  }, [bundle, availablePeriods, effectiveFilter]);
+  }, [bundle, availablePeriods, sixIndicators?.selectedPeriod, effectiveFilter]);
+
+  const entityOptions = useMemo(() => {
+    if (!bundle) {
+      return [];
+    }
+    const totalCode = resolveTotalClassificationCode(bundle.classifications);
+    return bundle.classifications
+      .filter((c) => c.level === 1 && c.code !== totalCode)
+      .sort((a, b) => a.sort_order - b.sort_order);
+  }, [bundle]);
 
   const breadcrumbs = useMemo(() => {
     const crumbs = [{ code: '', label: 'Semua Kategori' }];
@@ -147,12 +159,25 @@ export function DatasetAnalyticsView({
   const isPercentMeasure =
     effectiveFilter.measure !== 'nilai' && effectiveFilter.measure !== 'indeks_implisit';
   const unit = bundle?.dataset.unit ?? 'Miliar Rupiah';
+  const baseYear = bundle?.dataset.base_year ?? 2010;
   const measureUnit =
     effectiveFilter.measure === 'indeks_implisit'
-      ? 'Indeks (2010 = 100)'
+      ? `Indeks (${baseYear} = 100)`
       : isPercentMeasure
         ? '%'
         : unit;
+
+  const isKabKota = bundle?.dataset.classification_scheme === 'PDRB_KABKOTA';
+  const periodSelectValue =
+    effectiveFilter.year !== null && sixIndicators?.selectedPeriod
+      ? `${sixIndicators.selectedPeriod.year}-${sixIndicators.selectedPeriod.quarter}`
+      : '__all__';
+  const allPeriodRangeLabel =
+    availablePeriods.length > 0
+      ? `Semua Periode (${availablePeriods[0]?.label}–${availablePeriods[availablePeriods.length - 1]?.label})`
+      : 'Semua Periode';
+
+  const summary = sixIndicators?.summary;
 
   return (
     <div className="space-y-6">
@@ -164,6 +189,9 @@ export function DatasetAnalyticsView({
                 ? `Rilis ${bundle.dataset.release_period}`
                 : 'Indikator Publik SINERGI'}
             </Badge>
+            {sixIndicators?.selectedPeriod && (
+              <Badge variant="warning">Fokus Periode: {sixIndicators.selectedPeriod.label}</Badge>
+            )}
             {query.data?.mode === 'observations_fallback' && (
               <Badge variant="neutral">Mode Filter Server (&gt; 500 KB)</Badge>
             )}
@@ -171,12 +199,21 @@ export function DatasetAnalyticsView({
           <h1 className="text-2xl font-bold tracking-tight text-text-primary md:text-3xl">
             {pageTitle}
           </h1>
-          <p className="mt-1 max-w-[70ch] text-sm text-text-secondary md:text-base">
+          <p className="mt-1 max-w-[72ch] text-sm text-text-secondary md:text-base">
             {pageSubtitle}
           </p>
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
+          {sixIndicators?.selectedPeriod && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void setFilters({ year: null, quarter: null })}
+            >
+              Tampilkan Semua Periode
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={handleResetFilters}>
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             Reset Filter
@@ -192,15 +229,83 @@ export function DatasetAnalyticsView({
         </div>
       </header>
 
-      {/* Toolbar Filter URL (nuqs) */}
+      {/* Toolbar Filter URL (nuqs) — Default Semua Periode agar seluruh data langsung terlihat */}
       <Card className="no-print p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label
+              htmlFor="select-period"
+              className="mb-1.5 block text-xs font-medium text-text-secondary"
+            >
+              Filter Periode
+            </label>
+            <Select
+              value={periodSelectValue}
+              disabled={availablePeriods.length === 0}
+              onValueChange={(val) => {
+                if (val === '__all__') {
+                  void setFilters({ year: null, quarter: null });
+                  return;
+                }
+                const [yStr, qStr] = val.split('-');
+                const yr = Number.parseInt(yStr ?? '', 10);
+                const qtr = Number.parseInt(qStr ?? '', 10);
+                if (Number.isFinite(yr) && Number.isFinite(qtr)) {
+                  void setFilters({ year: yr, quarter: qtr });
+                }
+              }}
+            >
+              <SelectTrigger id="select-period" aria-label="Pilih periode tersedia">
+                <SelectValue placeholder="Belum ada periode" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">{allPeriodRangeLabel}</SelectItem>
+                {[...availablePeriods].reverse().map((p) => (
+                  <SelectItem key={p.label} value={`${p.year}-${p.quarter}`}>
+                    Periode {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="select-entity"
+              className="mb-1.5 block text-xs font-medium text-text-secondary"
+            >
+              {isKabKota ? 'Wilayah (Kabupaten/Kota)' : 'Sektor / Kategori'}
+            </label>
+            <Select
+              value={effectiveFilter.sector || '__all__'}
+              disabled={entityOptions.length === 0}
+              onValueChange={(val) => void setFilters({ sector: val === '__all__' ? '' : val })}
+            >
+              <SelectTrigger
+                id="select-entity"
+                aria-label={isKabKota ? 'Pilih kabupaten atau kota' : 'Pilih sektor atau kategori'}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">
+                  {isKabKota ? 'Semua 24 Kab/Kota (Total Sulsel)' : 'Semua Kategori (Total PDRB)'}
+                </SelectItem>
+                {entityOptions.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    {c.code} · {c.short_name ?? c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div>
             <label
               htmlFor="select-basis"
               className="mb-1.5 block text-xs font-medium text-text-secondary"
             >
-              Basis Harga
+              Basis Harga (Tabel &amp; Peringkat)
             </label>
             <Select
               value={effectiveFilter.basis}
@@ -226,7 +331,7 @@ export function DatasetAnalyticsView({
                 {PRICE_BASIS_OPTIONS.map((b) => (
                   <SelectItem key={b} value={b}>
                     {b === 'ADHK'
-                      ? 'ADHK (Harga Konstan 2010)'
+                      ? `ADHK (Harga Konstan ${baseYear})`
                       : b === 'ADHB'
                         ? 'ADHB (Harga Berlaku)'
                         : 'Indeks Implisit'}
@@ -241,7 +346,7 @@ export function DatasetAnalyticsView({
               htmlFor="select-measure"
               className="mb-1.5 block text-xs font-medium text-text-secondary"
             >
-              Ukuran Indikator
+              Ukuran Indikator (Tabel &amp; Peringkat)
             </label>
             <Select
               value={effectiveFilter.measure}
@@ -268,223 +373,239 @@ export function DatasetAnalyticsView({
               </SelectContent>
             </Select>
           </div>
-
-          <div>
-            <label
-              htmlFor="select-period"
-              className="mb-1.5 block text-xs font-medium text-text-secondary"
-            >
-              Periode Tersedia
-            </label>
-            <Select
-              value={activePeriod ? `${activePeriod.year}-${activePeriod.quarter}` : '__empty__'}
-              disabled={availablePeriods.length === 0}
-              onValueChange={(val) => {
-                const [yStr, qStr] = val.split('-');
-                const yr = Number.parseInt(yStr ?? '', 10);
-                const qtr = Number.parseInt(qStr ?? '', 10);
-                if (Number.isFinite(yr) && Number.isFinite(qtr)) {
-                  void setFilters({ year: yr, quarter: qtr });
-                }
-              }}
-            >
-              <SelectTrigger id="select-period" aria-label="Pilih periode tersedia">
-                <SelectValue placeholder="Belum ada periode" />
-              </SelectTrigger>
-              <SelectContent>
-                {availablePeriods.length === 0 ? (
-                  <SelectItem value="__empty__" disabled>
-                    Belum tersedia
-                  </SelectItem>
-                ) : (
-                  availablePeriods.map((p) => (
-                    <SelectItem key={p.label} value={`${p.year}-${p.quarter}`}>
-                      {p.label}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div>
-            <label
-              htmlFor="select-region"
-              className="mb-1.5 block text-xs font-medium text-text-secondary"
-            >
-              Kode Wilayah
-            </label>
-            <input
-              id="select-region"
-              type="text"
-              value={effectiveFilter.region}
-              onChange={(e) => void setFilters({ region: e.target.value })}
-              placeholder="7300"
-              className="h-11 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-focus-ring)]"
-            />
-          </div>
         </div>
       </Card>
 
-      {/* 4 UI States (Loading, Restricted/404, Error, Empty) */}
-      {query.isLoading ? (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
+      {/* 4 UI States wajib: Loading, Restricted/404, Error, Empty */}
+      {query.isLoading && (
+        <div className="space-y-6" aria-busy="true">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <SkeletonCard className="h-32" />
+            <SkeletonCard className="h-32" />
+            <SkeletonCard className="h-32" />
+            <SkeletonCard className="h-32" />
+            <SkeletonCard className="h-32" />
+            <SkeletonCard className="h-32" />
           </div>
-          <SkeletonCard className="h-[360px]" />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <SkeletonCard className="h-[360px]" />
+            <SkeletonCard className="h-[360px]" />
+          </div>
         </div>
-      ) : isNotFound ? (
+      )}
+
+      {!query.isLoading && isNotFound && (
         <RestrictedStatePanel
           title="Dataset belum dipublikasikan"
           description="Dataset ini belum tersedia untuk publik atau belum pernah dipublikasikan melalui konektor SINERGI. Tim Neraca dapat memublikasikan rilis resmi langsung dari Google Sheets."
         />
-      ) : query.isError ? (
+      )}
+
+      {!query.isLoading && query.isError && !isNotFound && (
         <ErrorStatePanel
-          description={query.error instanceof Error ? query.error.message : 'Gagal memuat data.'}
+          title="Gagal memuat data indikator"
+          description={
+            query.error instanceof Error
+              ? query.error.message
+              : 'Koneksi ke API publik sedang mengalami kendala sementara.'
+          }
           onRetry={() => void query.refetch()}
         />
-      ) : !bundle || availablePeriods.length === 0 ? (
+      )}
+
+      {!query.isLoading && !query.isError && bundle && availablePeriods.length === 0 && (
         <EmptyStatePanel
           title="Belum ada periode data yang terisi"
-          description="Periode kosong diabaikan secara otomatis. Silakan periksa kembali setelah rilis data publikasi pertama selesai."
-          actionLabel="Muat Ulang"
-          onAction={() => void query.refetch()}
+          description="Dataset telah terdaftar, namun seluruh periode masih kosong sehingga tidak ditampilkan pada grafik maupun tabel (aturan Skip Empty Periods)."
         />
-      ) : (
-        <>
-          {/* 4 Kartu KPI Ringkas */}
-          <section
-            aria-label="Ringkasan indikator utama"
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            <KpiMetricCard
-              label={`Total PDRB (${effectiveFilter.basis})`}
-              valueDisplay={formatCompactIdr(kpi?.totalValue)}
-              unit={unit}
-              {...(activePeriod ? { periodLabel: activePeriod.label } : {})}
-              {...(kpi ? { figureStatus: kpi.figureStatus } : {})}
-              glossaryTitle={effectiveFilter.basis}
-              glossarySummary={
-                effectiveFilter.basis === 'ADHK'
-                  ? 'Atas Dasar Harga Konstan (tahun dasar 2010) untuk mengukur pertumbuhan ekonomi riil bebas inflasi.'
-                  : 'Atas Dasar Harga Berlaku mencerminkan nilai tambah bruto menggunakan harga tahun berjalan.'
-              }
-            />
-            <KpiMetricCard
-              label="Pertumbuhan YoY"
-              valueDisplay={formatGrowthPercent(kpi?.yoyGrowth)}
-              unit="Year-on-Year"
-              {...(activePeriod ? { periodLabel: activePeriod.label } : {})}
-              growthValue={kpi?.yoyGrowth ?? null}
-              glossaryTitle="Pertumbuhan YoY"
-              glossarySummary="Perbandingan PDRB ADHK terhadap periode yang sama pada tahun sebelumnya."
-            />
-            <KpiMetricCard
-              label="Pertumbuhan QtQ"
-              valueDisplay={formatGrowthPercent(kpi?.qtqGrowth)}
-              unit="Quarter-to-Quarter"
-              {...(activePeriod ? { periodLabel: activePeriod.label } : {})}
-              growthValue={kpi?.qtqGrowth ?? null}
-              glossaryTitle="Pertumbuhan QtQ"
-              glossarySummary="Perbandingan PDRB ADHK terhadap triwulan tepat sebelumnya."
-            />
-            <KpiMetricCard
-              label="Kontributor Terbesar"
-              valueDisplay={
-                kpi?.topSector ? `${formatStatNumber(kpi.topSector.sharePercent)}%` : '—'
-              }
-              unit={
-                kpi?.topSector ? `${kpi.topSector.code} · ${kpi.topSector.name}` : 'Belum tersedia'
-              }
-              {...(activePeriod ? { periodLabel: activePeriod.label } : {})}
-              glossaryTitle="Struktur Ekonomi"
-              glossarySummary="Kategori dengan pangsa kontribusi terbesar pada periode terpilih."
-            />
-          </section>
-
-          {/* Visualisasi Interaktif + Tabel Hierarki */}
-          <Tabs defaultValue="ringkasan">
-            <TabsList aria-label="Mode tampilan analitik">
-              <TabsTrigger value="ringkasan">Tren &amp; Struktur</TabsTrigger>
-              <TabsTrigger value="pertumbuhan">Sumber &amp; Peringkat</TabsTrigger>
-              <TabsTrigger value="distribusi">Distribusi 100%</TabsTrigger>
-              <TabsTrigger value="tabel">Tabel Hierarki</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="ringkasan" className="grid gap-6 lg:grid-cols-2">
-              <ComboBarLineChart
-                title={`Tren ${effectiveFilter.basis} & Laju YoY`}
-                description="Hanya menampilkan periode yang memiliki observasi valid (Skip Empty Periods)."
-                points={comboSeries}
-                valueLabel={`PDRB ${effectiveFilter.basis}`}
-                growthLabel="Laju YoY (%)"
-                unit={unit}
-                exportFilename={`${slug}-tren-combo`}
-              />
-              <TreemapDrilldownChart
-                title={`Struktur ${pageTitle} (${activePeriod?.label ?? ''})`}
-                description="Klik kategori yang memiliki subsektor untuk drill-down; arahkan kursor untuk linked highlighting."
-                nodes={treemapNodes}
-                unit={unit}
-                breadcrumbs={breadcrumbs}
-                onNavigateCrumb={(code) => void setFilters({ parent: code })}
-                onDrillDown={(code) => void setFilters({ parent: code })}
-                highlightedCode={highlightedCode}
-                onHighlightCode={setHighlightedCode}
-                exportFilename={`${slug}-treemap`}
-              />
-            </TabsContent>
-
-            <TabsContent value="pertumbuhan" className="grid gap-6 lg:grid-cols-2">
-              <WaterfallGrowthChart
-                title={`Sumber Pertumbuhan (${activePeriod?.label ?? ''})`}
-                description="Andil masing-masing kategori terhadap total pertumbuhan PDRB (persen poin)."
-                items={waterfallItems}
-                highlightedCode={highlightedCode}
-                onHighlightCode={setHighlightedCode}
-                exportFilename={`${slug}-waterfall`}
-              />
-              <HorizontalRankChart
-                title={`Peringkat ${MEASURE_LABELS[effectiveFilter.measure]} (${activePeriod?.label ?? ''})`}
-                description="Diurutkan menurun dari nilai/laju tertinggi ke terendah."
-                items={rankedBars}
-                unitLabel={measureUnit}
-                isPercent={isPercentMeasure}
-                highlightedCode={highlightedCode}
-                onHighlightCode={setHighlightedCode}
-                exportFilename={`${slug}-peringkat-${effectiveFilter.measure}`}
-              />
-            </TabsContent>
-
-            <TabsContent value="distribusi">
-              <StackedShareChart
-                title="Pergeseran Distribusi Persentase (100%)"
-                description="Komposisi relatif kategori utama antar-periode tersedia (palet Okabe-Ito)."
-                data={stackedShare}
-                exportFilename={`${slug}-distribusi-100`}
-              />
-            </TabsContent>
-
-            <TabsContent value="tabel">
-              <HierarchicalDataGrid
-                title={`Tabel Hierarki ${pageTitle} — ${MEASURE_LABELS[effectiveFilter.measure]}`}
-                description="Klik panah untuk membuka subkategori; kolom pertama sticky saat digulir horizontal."
-                rows={tableRows}
-                periods={availablePeriods}
-                unit={measureUnit}
-                isPercentMeasure={isPercentMeasure}
-                exportFilename={`${slug}-${effectiveFilter.basis.toLowerCase()}-${effectiveFilter.measure}`}
-                highlightedCode={highlightedCode}
-                onHighlightCode={setHighlightedCode}
-              />
-            </TabsContent>
-          </Tabs>
-        </>
       )}
+
+      {!query.isLoading &&
+        !query.isError &&
+        bundle &&
+        sixIndicators &&
+        availablePeriods.length > 0 && (
+          <>
+            {/* 6 Kartu Ringkasan KPI Utama (ADHB, ADHK, Distribusi, YoY, Indeks Implisit, Laju Implisit) */}
+            <section
+              aria-label="Ringkasan enam indikator utama PDRB"
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <KpiMetricCard
+                label="1. PDRB ADHB (Harga Berlaku)"
+                valueDisplay={formatCompactIdr(summary?.adhb?.value ?? null)}
+                unit={unit}
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                {...(summary?.adhb ? { figureStatus: summary.adhb.figureStatus } : {})}
+                growthValue={summary?.adhb?.deltaPercent ?? null}
+                glossaryTitle="PDRB ADHB (Nilai Nominal)"
+                glossarySummary="Nilai tambah bruto menggunakan harga berlaku tahun berjalan. Mencerminkan besaran ekonomi nominal termasuk perubahan harga."
+              />
+              <KpiMetricCard
+                label={`2. PDRB ADHK (Konstan ${baseYear})`}
+                valueDisplay={formatCompactIdr(summary?.adhk?.value ?? null)}
+                unit={unit}
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                {...(summary?.adhk ? { figureStatus: summary.adhk.figureStatus } : {})}
+                growthValue={summary?.adhk?.deltaPercent ?? null}
+                glossaryTitle={`PDRB ADHK (Harga Konstan ${baseYear})`}
+                glossarySummary={`Nilai tambah bruto memakai harga tetap tahun dasar ${baseYear} untuk mengukur volume output riil bebas inflasi.`}
+              />
+              <KpiMetricCard
+                label="3. Distribusi Persentase"
+                valueDisplay={
+                  summary?.distribusi
+                    ? `${formatStatNumber(summary.distribusi.sharePercent, 2)}%`
+                    : '—'
+                }
+                unit={
+                  summary?.distribusi
+                    ? `${summary.distribusi.code} · ${summary.distribusi.name}`
+                    : 'Struktur Ekonomi'
+                }
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                glossaryTitle="Distribusi Persentase (%)"
+                glossarySummary="Peranan relatif wilayah atau kategori ekonomi terhadap total PDRB ADHB (skala total 100%)."
+              />
+              <KpiMetricCard
+                label="4. Pertumbuhan Ekonomi (YoY)"
+                valueDisplay={formatGrowthPercent(summary?.yoy?.value ?? null)}
+                unit="Year-on-Year (Riil)"
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                {...(summary?.yoy ? { figureStatus: summary.yoy.figureStatus } : {})}
+                growthValue={summary?.yoy?.value ?? null}
+                glossaryTitle="Pertumbuhan Ekonomi (YoY %)"
+                glossarySummary="Persentase perubahan volume ekonomi riil (ADHK) terhadap periode sama tahun sebelumnya."
+              />
+              <KpiMetricCard
+                label={`5. Indeks Implisit (${baseYear} = 100)`}
+                valueDisplay={
+                  summary?.indeksImplisit ? formatStatNumber(summary.indeksImplisit.value, 2) : '—'
+                }
+                unit={`Basis ${baseYear} = 100`}
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                {...(summary?.indeksImplisit
+                  ? { figureStatus: summary.indeksImplisit.figureStatus }
+                  : {})}
+                glossaryTitle="Indeks Implisit PDRB"
+                glossarySummary={`Rasio (ADHB ÷ ADHK) × 100 yang menunjukkan akumulasi perubahan tingkat harga produsen dibanding tahun dasar ${baseYear}.`}
+              />
+              <KpiMetricCard
+                label="6. Laju Implisit (Inflasi PDRB)"
+                valueDisplay={formatGrowthPercent(summary?.lajuImplisit?.value ?? null)}
+                unit="Inflasi Produsen (%)"
+                {...(summary?.period ? { periodLabel: summary.period.label } : {})}
+                {...(summary?.lajuImplisit
+                  ? { figureStatus: summary.lajuImplisit.figureStatus }
+                  : {})}
+                growthValue={summary?.lajuImplisit?.value ?? null}
+                glossaryTitle="Laju Implisit (%)"
+                glossarySummary="Persentase perubahan Indeks Implisit dibanding tahun sebelumnya yang mencerminkan tingkat inflasi di tingkat produsen."
+              />
+            </section>
+
+            {/* 6 Chart Interaktif Indikator Utama — Tampil Langsung Seluruh Periode Tersedia */}
+            <SixIndicatorGrid
+              slug={slug}
+              unit={unit}
+              baseYear={baseYear}
+              overview={sixIndicators}
+              highlightedCode={highlightedCode}
+              onHighlightCode={setHighlightedCode}
+            />
+
+            {/* Eksplorasi Mendalam: Tabel Hierarki + Unduh CSV, Treemap, Peringkat, Sumber Pertumbuhan */}
+            <section aria-labelledby="deep-dive-heading" className="space-y-4 pt-2">
+              <div>
+                <h2
+                  id="deep-dive-heading"
+                  className="text-lg font-bold tracking-tight text-text-primary md:text-xl"
+                >
+                  Eksplorasi Mendalam &amp; Tabel Data
+                </h2>
+                <p className="text-xs text-text-secondary md:text-sm">
+                  Telusuri struktur hierarki, peringkat wilayah/sektor, sumber pertumbuhan, dan
+                  unduh tabel CSV aman sesuai filter di atas.
+                </p>
+              </div>
+
+              <Tabs defaultValue="tabel">
+                <TabsList aria-label="Mode tampilan analisis mendalam">
+                  <TabsTrigger value="tabel">Tabel Hierarki &amp; CSV</TabsTrigger>
+                  <TabsTrigger value="struktur">Treemap Struktur</TabsTrigger>
+                  <TabsTrigger value="peringkat">Peringkat &amp; Sumber</TabsTrigger>
+                  <TabsTrigger value="combo">Komparasi ADHK &amp; YoY</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="tabel">
+                  <HierarchicalDataGrid
+                    title={`Tabel Hierarki ${pageTitle} — ${MEASURE_LABELS[effectiveFilter.measure]}`}
+                    description="Klik panah untuk membuka subkategori; kolom pertama sticky saat digulir horizontal."
+                    rows={tableRows}
+                    periods={
+                      sixIndicators.selectedPeriod
+                        ? [sixIndicators.selectedPeriod]
+                        : availablePeriods
+                    }
+                    unit={measureUnit}
+                    isPercentMeasure={isPercentMeasure}
+                    exportFilename={`${slug}-${effectiveFilter.basis.toLowerCase()}-${effectiveFilter.measure}`}
+                    highlightedCode={highlightedCode}
+                    onHighlightCode={setHighlightedCode}
+                  />
+                </TabsContent>
+
+                <TabsContent value="struktur">
+                  <TreemapDrilldownChart
+                    title={`Struktur ${pageTitle} (${activePeriod?.label ?? ''})`}
+                    description="Klik kategori yang memiliki subsektor untuk drill-down; arahkan kursor untuk linked highlighting."
+                    nodes={treemapNodes}
+                    unit={unit}
+                    breadcrumbs={breadcrumbs}
+                    onNavigateCrumb={(code) => void setFilters({ parent: code })}
+                    onDrillDown={(code) => void setFilters({ parent: code })}
+                    highlightedCode={highlightedCode}
+                    onHighlightCode={setHighlightedCode}
+                    exportFilename={`${slug}-treemap`}
+                  />
+                </TabsContent>
+
+                <TabsContent value="peringkat" className="grid gap-6 lg:grid-cols-2">
+                  <HorizontalRankChart
+                    title={`Peringkat ${MEASURE_LABELS[effectiveFilter.measure]} (${activePeriod?.label ?? ''})`}
+                    description="Diurutkan menurun dari nilai/laju tertinggi ke terendah."
+                    items={rankedBars}
+                    unitLabel={measureUnit}
+                    isPercent={isPercentMeasure}
+                    highlightedCode={highlightedCode}
+                    onHighlightCode={setHighlightedCode}
+                    exportFilename={`${slug}-peringkat-${effectiveFilter.measure}`}
+                  />
+                  <WaterfallGrowthChart
+                    title={`Sumber Pertumbuhan (${activePeriod?.label ?? ''})`}
+                    description="Andil masing-masing kategori terhadap total pertumbuhan PDRB (persen poin)."
+                    items={waterfallItems}
+                    highlightedCode={highlightedCode}
+                    onHighlightCode={setHighlightedCode}
+                    exportFilename={`${slug}-waterfall`}
+                  />
+                </TabsContent>
+
+                <TabsContent value="combo">
+                  <ComboBarLineChart
+                    title={`Tren ${effectiveFilter.basis} & Laju YoY (${sixIndicators.entityLabel})`}
+                    description="Hanya menampilkan periode yang memiliki observasi valid (Skip Empty Periods)."
+                    points={comboSeries}
+                    valueLabel={`PDRB ${effectiveFilter.basis}`}
+                    growthLabel="Laju YoY (%)"
+                    unit={unit}
+                    exportFilename={`${slug}-tren-combo`}
+                  />
+                </TabsContent>
+              </Tabs>
+            </section>
+          </>
+        )}
     </div>
   );
 }

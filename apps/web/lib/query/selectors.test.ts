@@ -16,6 +16,7 @@ import {
   selectComboSeries,
   selectHorizontalRankItems,
   selectKpiSnapshot,
+  selectSixIndicatorOverview,
   selectStackedShareData,
   selectTreemapNodes,
   selectWaterfallItems,
@@ -471,6 +472,234 @@ describe('Dataset selectors & Skip Empty Periods', () => {
     });
     const gowaRow = lajuImplisitRows.find((r) => r.code === '7306');
     expect(gowaRow?.valuesByPeriod['2025']).toBeCloseTo(2.35, 2);
+  });
+
+  it('builds all 6 core indicators (ADHB, ADHK, Distribusi, YoY, Indeks Implisit, Laju Implisit) across all non-empty periods without fabricating across missing years', () => {
+    const multiYearKabkota: DataBundleResponse = {
+      dataset: {
+        slug: 'pdrb-kabkota-sulsel',
+        title: 'PDRB 24 Kab/Kota Sulsel',
+        description: 'Uji 6 indikator',
+        classification_scheme: 'PDRB_KABKOTA',
+        unit: 'Miliar Rupiah',
+        base_year: 2010,
+        version_no: 1,
+        release_period: '2019-2022',
+        release_note: null,
+        publish_at: '2026-05-01T03:00:00Z',
+        checksum: 'abcdef012345',
+      },
+      available_periods: [
+        { year: 2019, quarter: 0, label: '2019' },
+        { year: 2021, quarter: 0, label: '2021' },
+        { year: 2022, quarter: 0, label: '2022' },
+      ],
+      classifications: [
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7300',
+          parent_code: null,
+          name: 'Provinsi Sulawesi Selatan',
+          short_name: 'Sulawesi Selatan',
+          level: 0,
+          sort_order: 0,
+          allow_negative: false,
+        },
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7371',
+          parent_code: '7300',
+          name: 'Kota Makassar',
+          short_name: 'Makassar',
+          level: 1,
+          sort_order: 1,
+          allow_negative: false,
+        },
+        {
+          scheme: 'PDRB_KABKOTA',
+          code: '7306',
+          parent_code: '7300',
+          name: 'Gowa',
+          short_name: 'Gowa',
+          level: 1,
+          sort_order: 2,
+          allow_negative: false,
+        },
+      ],
+      observations: [
+        // 2019 (tahun 2020 sengaja kosong!)
+        {
+          region_code: '7371',
+          period_year: 2019,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 150,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2019,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 50,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7371',
+          period_year: 2019,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 100,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2019,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 50,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        // 2021
+        {
+          region_code: '7371',
+          period_year: 2021,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 180,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2021,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 60,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7371',
+          period_year: 2021,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 120,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2021,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 40,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        // 2022
+        {
+          region_code: '7371',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 210,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 70,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7371',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7371',
+          measure: 'nilai',
+          value: 132,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7306',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHK',
+          classification_code: '7306',
+          measure: 'nilai',
+          value: 44,
+          figure_status: 'tetap',
+          is_derived: false,
+        },
+        {
+          region_code: '7371',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7371',
+          measure: 'distribusi',
+          value: 75,
+          figure_status: 'tetap',
+          is_derived: true,
+        },
+        {
+          region_code: '7306',
+          period_year: 2022,
+          period_quarter: 0,
+          price_basis: 'ADHB',
+          classification_code: '7306',
+          measure: 'distribusi',
+          value: 25,
+          figure_status: 'tetap',
+          is_derived: true,
+        },
+      ],
+    };
+
+    const ov = selectSixIndicatorOverview(multiYearKabkota, DEFAULT_DATASET_FILTER);
+    expect(ov.selectedPeriod).toBeNull();
+    expect(ov.allPeriods.map((p) => p.label)).toEqual(['2019', '2021', '2022']);
+    expect(ov.adhbSeries.map((pt) => pt.value)).toEqual([200, 240, 280]);
+    expect(ov.adhkSeries.map((pt) => pt.value)).toEqual([150, 160, 176]);
+    // YoY hanya dihitung pada 2022 (karena 2020 kosong, 2021 tidak boleh mengarang YoY dari 2019!)
+    expect(ov.yoySeries.map((pt) => pt.period.label)).toEqual(['2022']);
+    expect(ov.yoySeries[0]?.value).toBeCloseTo(10.0, 2);
+    // Indeks Implisit: 2021 = (240/160)*100 = 150, 2022 = (280/176)*100 = 159.09
+    expect(ov.indeksImplisitSeries).toHaveLength(3);
+    expect(ov.summary.indeksImplisit?.value).toBeCloseTo(159.09, 2);
+    expect(ov.summary.lajuImplisit?.value).toBeCloseTo(6.06, 1);
+    expect(ov.summary.distribusi?.code).toBe('7371');
   });
 });
 
